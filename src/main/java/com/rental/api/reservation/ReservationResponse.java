@@ -1,0 +1,21 @@
+package com.rental.api.reservation;
+
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+public record ReservationResponse(
+        UUID id,
+        UUID companyId,
+        UUID customerId,
+        UUID vehicleId,
+        OffsetDateTime startsAt,
+        OffsetDateTime endsAt,
+        BigDecimal dailyRate,
+        int rentalDays,
+        BigDecimal totalAmount,
+        String currency,
+        ReservationStatus status,
+        String note,
+        LocalDateTime createdAt) {}

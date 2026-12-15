@@ -1,0 +1,143 @@
+# Rental API
+
+Backend for the Rental system. Current stack: Spring Boot 4.2.0, Java 25, Maven and PostgreSQL 17.
+
+## Run locally
+
+1. Start PostgreSQL and make sure database `rental_db` contains the project schema.
+2. Check `src/main/resources/application.properties` for the local datasource settings.
+3. Apply pending SQL migrations in order. For a new local database, run `psql -d rental_db -f src/main/resources/db/migration/V2__create_customers.sql` and then `psql -d rental_db -f src/main/resources/db/migration/V3__create_reservations.sql`.
+4. In a terminal at the project root, run:
+
+   ```bash
+   ./mvnw spring-boot:run
+   ```
+
+The API listens at `http://localhost:8080`. The JWT signing key has a local development default. Before using the app outside local development, set `RENTAL_JWT_SECRET` to a private random value of at least 32 bytes.
+
+## Web interface
+
+With the API running, open `http://localhost:8080` in a browser and sign in. The interface includes a dashboard, vehicle management, customers, and reservations. It is served by Spring Boot from `src/main/resources/static`, so no separate frontend server or install step is needed.
+
+## Authentication
+
+### Register an account and its first company
+
+`POST /api/v1/auth/register`
+
+```json
+{
+  "fullName": "Your Name",
+  "email": "you@example.com",
+  "password": "at-least-8-characters",
+  "companyName": "Rental Company",
+  "country": "DO"
+}
+```
+
+Registration creates a user, a company and an active `OWNER` membership, then returns a one-hour Bearer token and the new company ID. Passwords are stored with BCrypt.
+
+### Log in
+
+`POST /api/v1/auth/login`
+
+```json
+{
+  "email": "you@example.com",
+  "password": "at-least-8-characters"
+}
+```
+
+### Activate the existing demo owner (one time)
+
+The seeded `propietario@rentaldemo.com` account has a placeholder password in the current database. To activate it locally without creating another company:
+
+1. Stop the API. In the terminal where you will restart it, set temporary secrets and run it:
+
+   ```bash
+   export RENTAL_BOOTSTRAP_SECRET="$(openssl rand -hex 32)"
+   echo "Copy this temporary bootstrap secret: $RENTAL_BOOTSTRAP_SECRET"
+   export RENTAL_JWT_SECRET="$(openssl rand -hex 32)"
+   ./mvnw spring-boot:run
+   ```
+
+2. From another terminal on the same Mac, call the one-time local endpoint using the secret printed in the server terminal and a private password:
+
+   ```bash
+   curl -X POST http://localhost:8080/api/v1/auth/bootstrap \\
+     -H "Content-Type: application/json" \\
+     -H "X-Bootstrap-Secret: YOUR_TEMPORARY_SECRET" \\
+     -d '{"email":"propietario@rentaldemo.com","password":"YOUR_NEW_PASSWORD"}'
+   ```
+
+The endpoint only works from the same computer, only for an OWNER whose stored password is one of the known placeholders (`HASH` or `HASH_DE_PRUEBA_NO_USAR`), and only once per account. It returns a normal access token. After activation, stop the server and unset `RENTAL_BOOTSTRAP_SECRET`; the account can then log in normally. Keep `RENTAL_JWT_SECRET` private and stable while the API is running.
+
+### List companies available to the signed-in user
+
+`GET /api/v1/auth/companies`
+
+Send `Authorization: Bearer <accessToken>`. The response includes each active company membership, its ID, name and role.
+
+### Manage company members
+
+Only `OWNER` and `ADMIN` users can read memberships or add a registered user:
+
+- `GET /api/v1/companies/{companyId}/members`
+- `POST /api/v1/companies/{companyId}/members`
+
+The request body is `{"email":"employee@example.com","role":"EMPLOYEE"}`. Owners can add `ADMIN` or `EMPLOYEE`; admins can add employees only. The invited person must register first, then they can select the new company from `/api/v1/auth/companies`.
+
+## Vehicles
+
+All vehicle routes require a valid Bearer token and an `X-Company-Id` header. The API checks that the signed-in user has an active membership in that company before accessing vehicles.
+
+`EMPLOYEE` memberships are read-only for vehicles. `OWNER` and `ADMIN` memberships can create, update and deactivate vehicles.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/api/v1/vehicles` | List company vehicles |
+| GET | `/api/v1/vehicles/{id}` | Get a vehicle |
+| POST | `/api/v1/vehicles` | Create a vehicle |
+| PUT | `/api/v1/vehicles/{id}` | Update a vehicle |
+| DELETE | `/api/v1/vehicles/{id}` | Soft-delete (sets status to `INACTIVE`) |
+
+For create/update, the `companyId` in the JSON body must match `X-Company-Id`. Keep the bearer token private. Never commit the production signing key.
+
+## Customers
+
+Customer routes require `Authorization: Bearer <accessToken>` and `X-Company-Id`. Any active company member can list, view, create, or update customers. Only `OWNER` or `ADMIN` can deactivate a customer. Deactivation is logical and keeps customer history available for future reservations.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/api/v1/customers` | List customers for the selected company |
+| GET | `/api/v1/customers/{id}` | Get a customer |
+| POST | `/api/v1/customers` | Register a customer |
+| PUT | `/api/v1/customers/{id}` | Update an active customer |
+| DELETE | `/api/v1/customers/{id}` | Deactivate a customer |
+
+Create/update JSON fields: `fullName` (required), `email`, `phone`, `driverLicenseNumber`, `driverLicenseCountry` (two-letter code), and `driverLicenseExpiresOn` (`YYYY-MM-DD`). The optional email, phone, and license fields may be omitted or sent as `null`.
+
+## Reservations
+
+Reservations require an active company membership and the `X-Company-Id` header. An active customer and active vehicle must belong to that same company. Reservation times must include a UTC offset, such as `2030-08-01T10:00:00-04:00`. The system stores the vehicle's current daily rate and currency as a price snapshot. Partial 24-hour periods round up to a full rental day.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/api/v1/reservations` | List company reservations; optional `?status=CONFIRMED` or `?status=CANCELLED` |
+| GET | `/api/v1/reservations/{id}` | Get a reservation |
+| POST | `/api/v1/reservations` | Confirm a reservation if the vehicle is available |
+| POST | `/api/v1/reservations/{id}/cancel` | Cancel a reservation (OWNER/ADMIN) |
+
+Create JSON example:
+
+```json
+{
+  "customerId": "CUSTOMER_UUID",
+  "vehicleId": "VEHICLE_UUID",
+  "startsAt": "2030-08-01T10:00:00-04:00",
+  "endsAt": "2030-08-03T10:00:00-04:00",
+  "note": "Airport pickup"
+}
+```
+
+Overlapping confirmed time ranges for the same vehicle are rejected with `409 Conflict`. Time ranges treat the end as exclusive, so another reservation may begin exactly when one ends.
