@@ -123,11 +123,21 @@ function emptyState(icon, title, description, actionLabel = '', action = '') {
 }
 function statusPill(status) {
   const active = status === 'ACTIVE' || status === 'CONFIRMED';
-  const label = status === 'ACTIVE' ? 'Activo' : status === 'INACTIVE' ? 'Inactivo' : status === 'CONFIRMED' ? 'Confirmada' : 'Cancelada';
+  const labels = {ACTIVE:'Activo', INACTIVE:'Inactivo', CONFIRMED:'Confirmada', CANCELLED:'Cancelada', IN_PROGRESS:'En curso', COMPLETED:'Completada'};
+  const label = labels[status] || status;
   return `<span class="status-pill status-${status.toLowerCase()}"><i class="pill-dot"></i>${label}</span>`;
 }
 function actionButton(label, icon, id, kind, danger = false) {
   return `<button class="icon-button ${danger ? 'danger' : ''}" type="button" data-${kind}="${escapeHtml(id)}" aria-label="${label}" title="${label}">${icon}</button>`;
+}
+function reservationActions(item) {
+  const action = item.status === 'CONFIRMED' ? '<button type="button" class="text-button" data-handover="pickup" data-id="' + escapeHtml(item.id) + '">Entregar</button>'
+    : item.status === 'IN_PROGRESS' ? '<button type="button" class="text-button" data-handover="return" data-id="' + escapeHtml(item.id) + '">Devolver</button>' : '';
+  const history = ['IN_PROGRESS','COMPLETED'].includes(item.status) ? actionButton('Ver historial','≡',item.id,'handover-history') : '';
+  const cancel = item.status === 'CONFIRMED' && ['OWNER','ADMIN'].includes(state.role)
+    ? actionButton('Cancelar reserva','×',item.id,'cancel-reservation',true) : '';
+  const payments = actionButton('Ver pagos','¤',item.id,'payments');
+  return '<div class="table-actions">' + action + history + payments + cancel + '</div>';
 }
 function renderVehicles() {
   const query = ($('#vehicleSearch')?.value || '').trim().toLowerCase();
@@ -148,16 +158,31 @@ function renderCustomers() {
 function renderReservations() {
   const query = ($('#reservationSearch')?.value || '').trim().toLowerCase();
   const filter = $('#reservationStatusFilter')?.value || '';
-  const customerById = new Map(state.customers.map(item => [item.id,item]));
-  const vehicleById = new Map(state.vehicles.map(item => [item.id,item]));
+  const customers = new Map(state.customers.map(item => [item.id, item]));
+  const vehicles = new Map(state.vehicles.map(item => [item.id, item]));
   const rows = state.reservations.filter(item => {
-    const customer = customerById.get(item.customerId); const vehicle = vehicleById.get(item.vehicleId);
-    return (!filter || item.status === filter) && `${customer?.fullName || ''} ${vehicle?.brand || ''} ${vehicle?.model || ''} ${vehicle?.licensePlate || ''}`.toLowerCase().includes(query);
+    const customer = customers.get(item.customerId), vehicle = vehicles.get(item.vehicleId);
+    return (!filter || item.status === filter) && ((customer?.fullName || '') + ' ' +
+      (vehicle?.brand || '') + ' ' + (vehicle?.model || '') + ' ' + (vehicle?.licensePlate || '')).toLowerCase().includes(query);
   });
-  $('#reservationResultCount').textContent = `${rows.length} ${rows.length === 1 ? 'reserva' : 'reservas'}`;
+  $('#reservationResultCount').textContent = rows.length + (rows.length === 1 ? ' reserva' : ' reservas');
   const content = $('#reservationsContent');
-  if (!rows.length) { content.innerHTML = emptyState('▦', query || filter ? 'No hay resultados' : 'Aún no hay reservas', query || filter ? 'Ajusta los filtros e inténtalo de nuevo.' : 'Crea una reserva para empezar a organizar tus alquileres.', 'Nueva reserva', 'new-reservation'); return; }
-  content.innerHTML = `<table class="data-table"><thead><tr><th>Cliente</th><th>Vehículo</th><th>Recogida</th><th>Devolución</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody>${rows.map(item => { const customer=customerById.get(item.customerId); const vehicle=vehicleById.get(item.vehicleId); return `<tr><td><div class="primary-cell"><strong>${escapeHtml(customer?.fullName || 'Cliente')}</strong><small>${item.rentalDays} ${item.rentalDays === 1 ? 'día' : 'días'}</small></div></td><td><div class="primary-cell"><strong>${escapeHtml(vehicle ? vehicle.brand+' '+vehicle.model : 'Vehículo')}</strong><small>${escapeHtml(vehicle?.licensePlate || '')}</small></div></td><td>${formatDateTime(item.startsAt)}</td><td>${formatDateTime(item.endsAt)}</td><td><strong>${money(item.totalAmount,item.currency)}</strong></td><td>${statusPill(item.status)}</td><td>${item.status === 'CONFIRMED' && ['OWNER','ADMIN'].includes(state.role) ? actionButton('Cancelar reserva','×',item.id,'cancel-reservation',true) : ''}</td></tr>`; }).join('')}</tbody></table>`;
+  if (!rows.length) {
+    content.innerHTML = emptyState('▦', query || filter ? 'No hay resultados' : 'Aún no hay reservas',
+      query || filter ? 'Ajusta los filtros e inténtalo de nuevo.' : 'Crea una reserva para empezar a organizar tus alquileres.', 'Nueva reserva', 'new-reservation');
+    return;
+  }
+  content.innerHTML = '<table class="data-table"><thead><tr><th>Cliente</th><th>Vehículo</th><th>Recogida</th><th>Devolución</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody>' +
+    rows.map(item => {
+      const customer = customers.get(item.customerId), vehicle = vehicles.get(item.vehicleId);
+      return '<tr><td><div class="primary-cell"><strong>' + escapeHtml(customer?.fullName || 'Cliente') +
+        '</strong><small>' + item.rentalDays + (item.rentalDays === 1 ? ' día' : ' días') +
+        '</small></div></td><td><div class="primary-cell"><strong>' +
+        escapeHtml(vehicle ? vehicle.brand + ' ' + vehicle.model : 'Vehículo') + '</strong><small>' +
+        escapeHtml(vehicle?.licensePlate || '') + '</small></div></td><td>' + formatDateTime(item.startsAt) +
+        '</td><td>' + formatDateTime(item.endsAt) + '</td><td><strong>' + money(item.totalAmount,item.currency) +
+        '</strong></td><td>' + statusPill(item.status) + '</td><td>' + reservationActions(item) + '</td></tr>';
+    }).join('') + '</tbody></table>';
 }
 function renderRecentReservations() {
   const rows = [...state.reservations].sort((a,b) => new Date(a.startsAt)-new Date(b.startsAt)).slice(0,5);
@@ -206,6 +231,102 @@ function openReservation() {
   openDialog('#reservationDialog');
 }
 
+function openHandover(id, kind) {
+  const reservation = state.reservations.find(item => item.id === id);
+  if (!reservation) return;
+  const vehicle = state.vehicles.find(item => item.id === reservation.vehicleId);
+  const form = $('#handoverForm');
+  form.reset();
+  form.dataset.id = id;
+  form.dataset.kind = kind;
+  const returning = kind === 'return';
+  $('#handoverTitle').textContent = returning ? 'Devolver vehículo' : 'Entregar vehículo';
+  $('#handoverSubmit').textContent = returning ? 'Registrar devolución' : 'Registrar entrega';
+  $('#handoverDescription').textContent = (vehicle ? vehicle.brand + ' ' + vehicle.model + ' · ' + vehicle.licensePlate : 'Vehículo') +
+    ' · ' + (vehicle?.mileageUnit === 'KM' ? 'kilómetros' : 'millas');
+  form.elements.mileage.value = returning ? reservation.pickupMileage : vehicle?.mileage ?? '';
+  form.elements.mileage.min = returning ? (reservation.pickupMileage ?? 0) : (vehicle?.mileage ?? 0);
+  form.elements.fuelPercent.value = returning ? reservation.pickupFuelPercent : '';
+  setFormError('#handoverError');
+  openDialog('#handoverDialog');
+}
+
+function openHandoverHistory(id) {
+  const reservation = state.reservations.find(item => item.id === id);
+  if (!reservation) return;
+  const vehicle = state.vehicles.find(item => item.id === reservation.vehicleId);
+  const unit = vehicle?.mileageUnit === 'KM' ? 'km' : 'mi';
+  const entry = (title, date, mileage, fuel, notes) => date
+    ? '<section class="handover-entry"><h3>' + title + '</h3><p>' + formatDateTime(date) +
+      ' · ' + escapeHtml(mileage) + ' ' + unit + ' · Combustible ' + escapeHtml(fuel) + '%</p><p>' +
+      escapeHtml(notes || 'Sin observaciones') + '</p></section>' : '';
+  $('#handoverHistory').innerHTML = entry('Entrega', reservation.pickedUpAt, reservation.pickupMileage,
+    reservation.pickupFuelPercent, reservation.pickupNotes) +
+    entry('Devolución', reservation.returnedAt, reservation.returnMileage, reservation.returnFuelPercent, reservation.returnNotes);
+  openDialog('#handoverHistoryDialog');
+}
+
+const paymentLabels = {PAYMENT:'Pago', PAYMENT_REFUND:'Reembolso', DEPOSIT:'Depósito', DEPOSIT_REFUND:'Devolución de depósito'};
+const methodLabels = {CASH:'Efectivo', CARD:'Tarjeta', TRANSFER:'Transferencia', OTHER:'Otro'};
+function renderPaymentSummary(summary) {
+  $('#paymentSummary').innerHTML = [
+    ['Total', summary.totalAmount], ['Pagado', summary.paidAmount],
+    ['Saldo pendiente', summary.balance], ['Depósito retenido', summary.depositHeld]
+  ].map(([label, value]) => '<div><small>' + label + '</small><strong>' + money(value, summary.currency) + '</strong></div>').join('');
+  $('#paymentHistory').innerHTML = summary.entries.length ? '<h3>Movimientos</h3>' + summary.entries.map(entry =>
+    '<section class="handover-entry"><strong>' + escapeHtml(paymentLabels[entry.type]) + ' · ' + money(entry.amount, summary.currency) +
+    '</strong><p>' + formatDateTime(entry.createdAt) + ' · ' + escapeHtml(methodLabels[entry.method]) +
+    (entry.note ? ' · ' + escapeHtml(entry.note) : '') + '</p></section>').join('') : '<p class="form-hint">Todavía no hay movimientos.</p>';
+}
+async function openPayments(id) {
+  const reservation = state.reservations.find(item => item.id === id);
+  if (!reservation) return;
+  try {
+    const summary = await api('/api/v1/reservations/' + id + '/payments');
+    const form = $('#paymentForm');
+    form.reset();
+    form.dataset.id = id;
+    form.classList.toggle('hidden', reservation.status === 'CANCELLED');
+    setFormError('#paymentError');
+    renderPaymentSummary(summary);
+    openDialog('#paymentDialog');
+  } catch (error) { showToast(error.message, true); }
+}
+$('#paymentForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget, button = form.querySelector('[type="submit"]');
+  button.disabled = true;
+  setFormError('#paymentError');
+  try {
+    const summary = await api('/api/v1/reservations/' + form.dataset.id + '/payments', {method:'POST', body:{
+      type: form.elements.type.value, method: form.elements.method.value,
+      amount: Number(form.elements.amount.value), note: form.elements.note.value.trim() || null
+    }});
+    form.reset();
+    renderPaymentSummary(summary);
+    showToast('Movimiento registrado.');
+  } catch (error) { setFormError('#paymentError', error.message); }
+  finally { button.disabled = false; }
+});
+
+$('#handoverForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget, button = form.querySelector('[type="submit"]');
+  const kind = form.dataset.kind;
+  button.disabled = true;
+  setFormError('#handoverError');
+  try {
+    await api('/api/v1/reservations/' + form.dataset.id + '/' + kind, {method:'POST', body:{
+      mileage: Number(form.elements.mileage.value), fuelPercent: Number(form.elements.fuelPercent.value),
+      notes: form.elements.notes.value.trim() || null
+    }});
+    closeDialog('#handoverDialog');
+    showToast(kind === 'return' ? 'Devolución registrada.' : 'Entrega registrada.');
+    await loadWorkspace();
+  } catch (error) { setFormError('#handoverError', error.message); }
+  finally { button.disabled = false; }
+});
+
 $('#authSwitch').addEventListener('click',()=>setAuthMode(state.authMode==='login'?'register':'login'));
 $('#loginForm').addEventListener('submit',async event=>{
   event.preventDefault(); const form=event.currentTarget; const values=Object.fromEntries(new FormData(form));
@@ -225,6 +346,9 @@ $('#registerForm').addEventListener('submit',async event=>{
 $$('.nav-item').forEach(button=>button.addEventListener('click',()=>showView(button.dataset.view)));
 $$('[data-view-link]').forEach(button=>button.addEventListener('click',()=>showView(button.dataset.viewLink)));
 document.body.addEventListener('click',async event=>{
+  const payments=event.target.closest('[data-payments]'); if(payments){await openPayments(payments.dataset.payments);return;}
+  const handover=event.target.closest('[data-handover]'); if(handover){openHandover(handover.dataset.id,handover.dataset.handover);return;}
+  const history=event.target.closest('[data-handover-history]'); if(history){openHandoverHistory(history.dataset.handoverHistory);return;}
   const action=event.target.closest('[data-action]');
   if (action) { const value=action.dataset.action; if(value==='new-vehicle') openVehicle(); if(value==='new-customer') openCustomer(); if(value==='new-reservation') openReservation(); return; }
   const close=event.target.closest('[data-close]'); if(close){closeDialog(`#${close.dataset.close}`);return;}

@@ -21,7 +21,9 @@ import com.rental.api.exception.ResourceNotFoundException;
 @Service
 public class ReservationService {
     private static final String COLUMNS = "id, company_id, customer_id, vehicle_id, starts_at, ends_at, "
-            + "daily_rate, rental_days, total_amount, currency, status, note, created_at";
+            + "daily_rate, rental_days, total_amount, currency, status, note, created_at, "
+            + "picked_up_at, pickup_mileage, pickup_fuel_percent, pickup_notes, "
+            + "returned_at, return_mileage, return_fuel_percent, return_notes";
     private final JdbcTemplate jdbc;
 
     public ReservationService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
@@ -62,7 +64,7 @@ public class ReservationService {
             throw new InvalidRequestException("Vehicle daily rate must be greater than zero");
         }
         Integer conflicts = jdbc.queryForObject("select count(*) from reservations where vehicle_id=? "
-                + "and company_id=? and status='CONFIRMED' and starts_at < ? and ends_at > ?",
+                + "and company_id=? and status in ('CONFIRMED','IN_PROGRESS') and starts_at < ? and ends_at > ?",
                 Integer.class, request.vehicleId(), companyId, end, start);
         if (conflicts != null && conflicts > 0) {
             throw new ResourceConflictException("Vehicle is already reserved during part of this period");
@@ -83,13 +85,88 @@ public class ReservationService {
 
     @Transactional
     public ReservationResponse cancel(UUID companyId, UUID id) {
-        int updated = jdbc.update("update reservations set status='CANCELLED' "
-                + "where company_id=? and id=? and status='CONFIRMED'", companyId, id);
+        var locked = jdbc.query("select id from reservations where company_id=? and id=? for update",
+                (rs, row) -> rs.getObject("id", UUID.class), companyId, id);
+        if (locked.isEmpty()) throw new ResourceNotFoundException("Reservation not found");
         ReservationResponse reservation = getById(companyId, id);
-        if (updated == 0 && reservation.status() != ReservationStatus.CANCELLED) {
+        if (reservation.status() == ReservationStatus.CANCELLED) return reservation;
+        if (reservation.status() != ReservationStatus.CONFIRMED) {
             throw new ResourceConflictException("Reservation cannot be cancelled in its current status");
         }
-        return reservation;
+        BigDecimal retained = jdbc.queryForObject("select coalesce(sum(case when entry_type in ('PAYMENT','DEPOSIT') "
+                + "then amount else -amount end),0) from rental_payments where company_id=? and reservation_id=?",
+                BigDecimal.class, companyId, id);
+        if (retained != null && retained.signum() > 0) {
+            throw new ResourceConflictException("Refund payments and deposits before cancelling the reservation");
+        }
+        jdbc.update("update reservations set status='CANCELLED' where company_id=? and id=?", companyId, id);
+        return getById(companyId, id);
+    }
+
+    @Transactional
+    public ReservationResponse pickUp(UUID companyId, UUID id, HandoverRequest request) {
+        ReservationResponse reservation = lockRental(companyId, id);
+        if (reservation.status() != ReservationStatus.CONFIRMED) {
+            throw new ResourceConflictException("Only confirmed reservations can be picked up");
+        }
+        if (!OffsetDateTime.now().isBefore(reservation.endsAt())) {
+            throw new ResourceConflictException("The reservation period has ended");
+        }
+        Integer openRentals = jdbc.queryForObject("select count(*) from reservations where vehicle_id=? "
+                + "and status='IN_PROGRESS'", Integer.class, reservation.vehicleId());
+        if (openRentals != null && openRentals > 0) {
+            throw new ResourceConflictException("The vehicle is still on another rental");
+        }
+        BigDecimal currentMileage = vehicleMileage(companyId, reservation.vehicleId(), true);
+        if (request.mileage().compareTo(currentMileage) < 0) {
+            throw new InvalidRequestException("Pickup mileage cannot be lower than the vehicle mileage");
+        }
+        jdbc.update("update reservations set status='IN_PROGRESS', picked_up_at=current_timestamp, "
+                        + "pickup_mileage=?, pickup_fuel_percent=?, pickup_notes=? where company_id=? and id=?",
+                request.mileage(), request.fuelPercent(), normalize(request.notes()), companyId, id);
+        updateMileage(companyId, reservation.vehicleId(), request.mileage());
+        return getById(companyId, id);
+    }
+
+    @Transactional
+    public ReservationResponse returnVehicle(UUID companyId, UUID id, HandoverRequest request) {
+        ReservationResponse reservation = lockRental(companyId, id);
+        if (reservation.status() != ReservationStatus.IN_PROGRESS) {
+            throw new ResourceConflictException("Only rentals in progress can be returned");
+        }
+        BigDecimal currentMileage = vehicleMileage(companyId, reservation.vehicleId(), false);
+        if (request.mileage().compareTo(reservation.pickupMileage()) < 0
+                || request.mileage().compareTo(currentMileage) < 0) {
+            throw new InvalidRequestException("Return mileage cannot be lower than the recorded mileage");
+        }
+        jdbc.update("update reservations set status='COMPLETED', returned_at=current_timestamp, "
+                        + "return_mileage=?, return_fuel_percent=?, return_notes=? where company_id=? and id=?",
+                request.mileage(), request.fuelPercent(), normalize(request.notes()), companyId, id);
+        updateMileage(companyId, reservation.vehicleId(), request.mileage());
+        return getById(companyId, id);
+    }
+
+    private ReservationResponse lockRental(UUID companyId, UUID id) {
+        ReservationResponse reservation = getById(companyId, id);
+        // Match the vehicle lock used when creating reservations.
+        jdbc.queryForObject("select id from vehicles where company_id=? and id=? for update",
+                UUID.class, companyId, reservation.vehicleId());
+        jdbc.queryForObject("select id from reservations where company_id=? and id=? for update",
+                UUID.class, companyId, id);
+        return getById(companyId, id);
+    }
+
+    private BigDecimal vehicleMileage(UUID companyId, UUID vehicleId, boolean requireActive) {
+        var rows = jdbc.query("select mileage from vehicles where company_id=? and id=?"
+                        + (requireActive ? " and operational_status='ACTIVE'" : ""),
+                (rs, row) -> rs.getBigDecimal("mileage"), companyId, vehicleId);
+        if (rows.isEmpty()) throw new ResourceNotFoundException("Vehicle not found");
+        return rows.getFirst();
+    }
+
+    private void updateMileage(UUID companyId, UUID vehicleId, BigDecimal mileage) {
+        jdbc.update("update vehicles set mileage=?, updated_at=current_timestamp where company_id=? and id=?",
+                mileage, companyId, vehicleId);
     }
 
     private VehicleRate lockAvailableVehicle(UUID companyId, UUID vehicleId) {
@@ -118,7 +195,15 @@ public class ReservationService {
                 rs.getString("currency").trim(),
                 ReservationStatus.valueOf(rs.getString("status")),
                 rs.getString("note"),
-                created.toLocalDateTime());
+                created.toLocalDateTime(),
+                rs.getObject("picked_up_at", OffsetDateTime.class),
+                rs.getBigDecimal("pickup_mileage"),
+                rs.getObject("pickup_fuel_percent", Integer.class),
+                rs.getString("pickup_notes"),
+                rs.getObject("returned_at", OffsetDateTime.class),
+                rs.getBigDecimal("return_mileage"),
+                rs.getObject("return_fuel_percent", Integer.class),
+                rs.getString("return_notes"));
     }
 
     private static String normalize(String value) {

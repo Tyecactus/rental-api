@@ -6,7 +6,7 @@ Backend for the Rental system. Current stack: Spring Boot 4.2.0, Java 25, Maven 
 
 1. Start PostgreSQL and make sure database `rental_db` contains the project schema.
 2. Check `src/main/resources/application.properties` for the local datasource settings.
-3. Apply pending SQL migrations in order. For a new local database, run `psql -d rental_db -f src/main/resources/db/migration/V2__create_customers.sql` and then `psql -d rental_db -f src/main/resources/db/migration/V3__create_reservations.sql`.
+3. Apply pending SQL migrations in order. For a new local database with the existing company and vehicle schema, run V2 through V5 from `src/main/resources/db/migration` with `psql -d rental_db -f <migration-file>`. Apply each migration only once.
 4. In a terminal at the project root, run:
 
    ```bash
@@ -141,3 +141,15 @@ Create JSON example:
 ```
 
 Overlapping confirmed time ranges for the same vehicle are rejected with `409 Conflict`. Time ranges treat the end as exclusive, so another reservation may begin exactly when one ends.
+
+## Vehicle handover and return
+
+Apply `src/main/resources/db/migration/V4__rental_handover.sql` to databases already using V3. From the Reservas screen, select **Entregar** for a confirmed reservation or **Devolver** for a rental in progress. Enter the odometer reading in the vehicle's unit, the fuel percentage and optional notes. The vehicle mileage is updated on each operation. The history button shows the recorded handover and return.
+
+The corresponding endpoints are `POST /api/v1/reservations/{id}/pickup` and `POST /api/v1/reservations/{id}/return`. Both accept JSON such as `{"mileage": 12500, "fuelPercent": 75, "notes": "Sin daños visibles"}`. A vehicle can have only one rental in progress at a time, and the return reading cannot be lower than the recorded reading.
+
+## Payments and deposits
+
+Apply `V5__rental_payments.sql` after V4. The payments button on a reservation shows the total, amount paid, outstanding balance, held deposit and movement history. Record rental payments, payment refunds, deposits and deposit returns in the reservation currency. Deposits are tracked separately from rental payments. Refunds cannot exceed the amount held or paid. A confirmed reservation with outstanding payments or deposits must be refunded before cancellation.
+
+Use `GET` or `POST /api/v1/reservations/{id}/payments`. A POST accepts `{"type":"PAYMENT","method":"CASH","amount":100,"note":"Pago inicial"}`. Supported types are `PAYMENT`, `PAYMENT_REFUND`, `DEPOSIT` and `DEPOSIT_REFUND`. Methods are `CASH`, `CARD`, `TRANSFER` and `OTHER`. These records track payments made elsewhere and do not charge a card.

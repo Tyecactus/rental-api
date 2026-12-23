@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.rental.api.auth.AuthenticatedUser;
 import com.rental.api.auth.CompanyAccessService;
 import com.rental.api.reservation.ReservationRequest;
+import com.rental.api.reservation.HandoverRequest;
 import com.rental.api.reservation.ReservationResponse;
 import com.rental.api.reservation.ReservationService;
 import com.rental.api.reservation.ReservationStatus;
@@ -66,5 +67,19 @@ public class ReservationController {
             @RequestHeader("X-Company-Id") UUID companyId) {
         companyAccess.requireManager(authenticatedUser.id(authentication), companyId);
         return reservationService.cancel(companyId, id);
+    }
+
+    @PostMapping("/{id}/pickup")
+    public ReservationResponse pickUp(@PathVariable UUID id, @Valid @RequestBody HandoverRequest request,
+            Authentication authentication, @RequestHeader("X-Company-Id") UUID companyId) {
+        companyAccess.requireMembership(authenticatedUser.id(authentication), companyId);
+        return reservationService.pickUp(companyId, id, request);
+    }
+
+    @PostMapping("/{id}/return")
+    public ReservationResponse returnVehicle(@PathVariable UUID id, @Valid @RequestBody HandoverRequest request,
+            Authentication authentication, @RequestHeader("X-Company-Id") UUID companyId) {
+        companyAccess.requireMembership(authenticatedUser.id(authentication), companyId);
+        return reservationService.returnVehicle(companyId, id, request);
     }
 }

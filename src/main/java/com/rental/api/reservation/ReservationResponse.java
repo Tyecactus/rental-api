@@ -18,4 +18,12 @@ public record ReservationResponse(
         String currency,
         ReservationStatus status,
         String note,
-        LocalDateTime createdAt) {}
+        LocalDateTime createdAt,
+        OffsetDateTime pickedUpAt,
+        BigDecimal pickupMileage,
+        Integer pickupFuelPercent,
+        String pickupNotes,
+        OffsetDateTime returnedAt,
+        BigDecimal returnMileage,
+        Integer returnFuelPercent,
+        String returnNotes) {}
