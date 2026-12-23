@@ -26,4 +26,6 @@ public record ReservationResponse(
         OffsetDateTime returnedAt,
         BigDecimal returnMileage,
         Integer returnFuelPercent,
-        String returnNotes) {}
+        String returnNotes,
+        BigDecimal paidAmount,
+        BigDecimal balance) {}

@@ -53,7 +53,9 @@
         <button class="nav-item active" data-view="home"><span class="nav-icon">⌂</span>Resumen</button>
         <button class="nav-item" data-view="vehicles"><span class="nav-icon">▣</span>Vehículos<span class="nav-count" id="vehicleNavCount">0</span></button>
         <button class="nav-item" data-view="customers"><span class="nav-icon">♙</span>Clientes<span class="nav-count" id="customerNavCount">0</span></button>
-        <button class="nav-item" data-view="reservations"><span class="nav-icon">▦</span>Reservas<span class="nav-count" id="reservationNavCount">0</span></button>
+        <button class="nav-item" data-view="reservations"><span class="nav-icon">▦</span>Reservas activas<span class="nav-count" id="reservationNavCount">0</span></button>
+        <button class="nav-item" data-view="completed"><span class="nav-icon">✓</span>Reservas completadas<span class="nav-count" id="completedNavCount">0</span></button>
+        <button class="nav-item" data-view="reports"><span class="nav-icon">▥</span>Reportes</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="help-card"><span class="help-icon">✦</span><strong>Tu negocio, en orden</strong><p>Todo lo que necesitas para gestionar tus alquileres.</p></div>
@@ -97,19 +99,48 @@
         </section>
 
         <section class="view" id="view-reservations">
-          <div class="page-heading"><div><span class="eyebrow">PLANIFICACIÓN</span><h1>Reservas<span class="heading-period">.</span></h1><p>Organiza los próximos alquileres de tu flota.</p></div><button class="button button-primary" data-action="new-reservation"><span class="plus">＋</span> Nueva reserva</button></div>
-          <div class="toolbar"><div class="search-box"><span>⌕</span><input id="reservationSearch" placeholder="Buscar cliente o vehículo…"></div><select id="reservationStatusFilter" class="filter-select"><option value="">Todos los estados</option><option value="CONFIRMED">Confirmadas</option><option value="IN_PROGRESS">En curso</option><option value="COMPLETED">Completadas</option><option value="CANCELLED">Canceladas</option></select><span class="result-count" id="reservationResultCount"></span></div>
+          <div class="page-heading"><div><span class="eyebrow">PLANIFICACIÓN</span><h1>Reservas activas<span class="heading-period">.</span></h1><p>Reservas confirmadas y alquileres en curso.</p></div><button class="button button-primary" data-action="new-reservation"><span class="plus">＋</span> Nueva reserva</button></div>
+          <div class="toolbar"><div class="search-box"><span>⌕</span><input id="reservationSearch" placeholder="Buscar cliente o vehículo…"></div><select id="reservationStatusFilter" class="filter-select"><option value="">Todos los estados</option><option value="CONFIRMED">Confirmadas</option><option value="IN_PROGRESS">En curso</option></select><button class="text-button" id="showCancelled" type="button">Ver canceladas</button><span class="result-count" id="reservationResultCount"></span></div>
           <section class="panel list-panel"><div id="reservationsContent" class="table-wrap"></div></section>
+        </section>
+        <section class="view" id="view-completed">
+          <div class="page-heading"><div><span class="eyebrow">HISTORIAL</span><h1>Reservas completadas<span class="heading-period">.</span></h1><p>Alquileres que ya finalizaron.</p></div></div>
+          <div class="toolbar"><div class="search-box"><span>⌕</span><input id="completedSearch" placeholder="Buscar cliente o vehículo…"></div><span class="result-count" id="completedResultCount"></span></div>
+          <section class="panel list-panel"><div id="completedContent" class="table-wrap"></div></section>
+        </section>
+        <section class="view" id="view-reports">
+          <div class="page-heading"><div><span class="eyebrow">OPERACIÓN</span><h1>Reportes<span class="heading-period">.</span></h1><p>Consulta reservas y movimientos por periodo.</p></div></div>
+          <form id="reportForm" class="toolbar report-toolbar">
+            <label>Desde <input id="reportFrom" type="date" required></label>
+            <label>Hasta <input id="reportUntil" type="date" required></label>
+            <button class="button button-primary" type="submit">Consultar</button>
+          </form>
+          <p class="form-hint">Las reservas se agrupan por fecha de recogida y los movimientos por fecha de registro. Se usa la moneda guardada al crear cada reserva. Cambiar la moneda del vehículo no modifica reservas anteriores ni convierte sus importes.</p>
+          <section class="panel list-panel"><div id="reportContent" class="table-wrap"></div></section>
         </section>
       </div>
     </main>
   </div>
 
+  <dialog id="cancelledDialog" class="form-dialog"><div class="dialog-form"><div class="dialog-heading"><div><span class="eyebrow">HISTORIAL</span><h2>Reservas canceladas</h2></div><button class="dialog-close" type="button" data-close="cancelledDialog" aria-label="Cerrar">×</button></div><div id="cancelledContent" class="table-wrap"></div></div></dialog>
   <dialog id="vehicleDialog" class="form-dialog"><form id="vehicleForm" class="dialog-form"><div class="dialog-heading"><div><span class="eyebrow">FLOTA</span><h2 id="vehicleDialogTitle">Agregar vehículo</h2></div><button class="dialog-close" type="button" data-close="vehicleDialog" aria-label="Cerrar">×</button></div><div id="vehicleFormError" class="inline-alert hidden"></div><input type="hidden" name="id"><div class="form-grid"><label>Marca<input name="brand" maxlength="80" required placeholder="Toyota"></label><label>Modelo<input name="model" maxlength="100" required placeholder="Corolla"></label><label>Año<input name="year" type="number" min="1886" max="2100" required placeholder="2024"></label><label>Placa<input name="licensePlate" maxlength="20" required placeholder="A123456"></label><label>VIN<input name="vin" minlength="17" maxlength="17" required placeholder="17 caracteres"></label><label>Color<input name="color" maxlength="50" placeholder="Blanco"></label><label>Millaje<input name="mileage" type="number" min="0" step="0.01" required value="0"></label><label>Unidad de millaje<select name="mileageUnit"><option value="KM">Kilómetros</option><option value="MILES">Millas</option></select></label><label>Transmisión<select name="transmission"><option value="AUTOMATIC">Automática</option><option value="MANUAL">Manual</option></select></label><label>Combustible<select name="fuelType"><option value="GASOLINE">Gasolina</option><option value="DIESEL">Diésel</option><option value="HYBRID">Híbrido</option><option value="ELECTRIC">Eléctrico</option><option value="PLUG_IN_HYBRID">Híbrido enchufable</option></select></label><label>Tarifa diaria<input name="dailyRate" type="number" min="0.01" step="0.01" required placeholder="0.00"></label><label>Moneda<select name="currency"><option value="USD">USD</option><option value="DOP">DOP</option><option value="EUR">EUR</option></select></label></div><div class="dialog-actions"><button class="button button-quiet" type="button" data-close="vehicleDialog">Cancelar</button><button class="button button-primary" type="submit">Guardar vehículo</button></div></form></dialog>
 
   <dialog id="customerDialog" class="form-dialog"><form id="customerForm" class="dialog-form"><div class="dialog-heading"><div><span class="eyebrow">CLIENTES</span><h2 id="customerDialogTitle">Registrar cliente</h2></div><button class="dialog-close" type="button" data-close="customerDialog" aria-label="Cerrar">×</button></div><div id="customerFormError" class="inline-alert hidden"></div><input type="hidden" name="id"><div class="form-grid"><label class="field-wide">Nombre completo<input name="fullName" maxlength="150" required placeholder="Nombre y apellido"></label><label>Correo electrónico<input name="email" type="email" maxlength="255" placeholder="cliente@correo.com"></label><label>Teléfono<input name="phone" maxlength="30" placeholder="+1 809 000 0000"></label><label>Número de licencia<input name="driverLicenseNumber" maxlength="60" placeholder="Número de licencia"></label><label>País de licencia<input name="driverLicenseCountry" maxlength="2" placeholder="DO"></label><label>Vencimiento de licencia<input name="driverLicenseExpiresOn" type="date"></label></div><div class="dialog-actions"><button class="button button-quiet" type="button" data-close="customerDialog">Cancelar</button><button class="button button-primary" type="submit">Guardar cliente</button></div></form></dialog>
 
-  <dialog id="reservationDialog" class="form-dialog"><form id="reservationForm" class="dialog-form"><div class="dialog-heading"><div><span class="eyebrow">NUEVO ALQUILER</span><h2>Nueva reserva</h2></div><button class="dialog-close" type="button" data-close="reservationDialog" aria-label="Cerrar">×</button></div><div id="reservationFormError" class="inline-alert hidden"></div><div class="form-grid"><label class="field-wide">Cliente<select name="customerId" required></select></label><label class="field-wide">Vehículo<select name="vehicleId" required></select></label><label>Recogida<input name="startsAt" type="datetime-local" required></label><label>Devolución<input name="endsAt" type="datetime-local" required></label><label class="field-wide">Nota<input name="note" maxlength="1000" placeholder="Punto de entrega, indicaciones…"></label></div><p class="form-hint">El costo se calcula automáticamente con la tarifa diaria del vehículo.</p><div class="dialog-actions"><button class="button button-quiet" type="button" data-close="reservationDialog">Cancelar</button><button class="button button-primary" type="submit">Confirmar reserva</button></div></form></dialog>
+  <dialog id="reservationDialog" class="form-dialog"><form id="reservationForm" class="dialog-form">
+    <div class="dialog-heading"><div><span class="eyebrow">NUEVO ALQUILER</span><h2>Nueva reserva</h2></div><button class="dialog-close" type="button" data-close="reservationDialog" aria-label="Cerrar">×</button></div>
+    <div id="reservationFormError" class="inline-alert hidden"></div>
+    <div class="form-grid">
+      <div class="field-wide customer-picker"><label>Cliente<select name="customerId" required></select></label><button class="text-button" type="button" id="createReservationCustomer">＋ Crear cliente</button></div>
+      <label class="field-wide">Vehículo<select name="vehicleId" required></select></label>
+      <label>Fecha de recogida<input name="startsAt" type="datetime-local" required></label>
+      <label>Fecha de devolución<input name="endsAt" type="datetime-local" required></label>
+      <label class="field-wide">Nota<input name="note" maxlength="1000" placeholder="Punto de entrega, indicaciones…"></label>
+    </div>
+    <div class="payment-summary reservation-preview" id="reservationPreview"></div>
+    <p class="form-hint" id="reservationReturnPreview"></p>
+    <div class="dialog-actions"><button class="button button-quiet" type="button" data-close="reservationDialog">Cancelar</button><button class="button button-primary" type="submit">Confirmar reserva</button></div>
+  </form></dialog>
 
   <dialog id="handoverDialog" class="form-dialog"><form id="handoverForm" class="dialog-form">
     <div class="dialog-heading"><div><span class="eyebrow">OPERACIÓN</span><h2 id="handoverTitle">Entregar vehículo</h2></div><button class="dialog-close" type="button" data-close="handoverDialog" aria-label="Cerrar">×</button></div>
@@ -124,15 +155,30 @@
   <dialog id="paymentDialog" class="form-dialog"><div class="dialog-form">
     <div class="dialog-heading"><div><span class="eyebrow">COBROS</span><h2>Pagos de la reserva</h2></div><button class="dialog-close" type="button" data-close="paymentDialog" aria-label="Cerrar">×</button></div>
     <div id="paymentSummary" class="payment-summary"></div>
+    <section id="paymentPlanSection" class="payment-plan-section">
+      <h3>Modalidad de reserva</h3><p id="paymentPlanLabel" class="form-hint"></p>
+      <form id="paymentPlanForm" class="dialog-form payment-form">
+        <div id="paymentPlanError" class="inline-alert hidden"></div>
+        <div class="form-grid">
+          <label class="field-wide">Tipo de reserva<select name="choice"><option value="DEPOSIT">Reserva con depósito</option><option value="QUICK">Reserva rápida</option></select></label>
+          <label class="field-wide hidden" id="quickPaymentChoice">Cuándo paga<select name="quick"><option value="PAY_ON_PICKUP">Al recibir el vehículo</option><option value="PAY_IN_FULL">Todo de una vez ahora</option></select></label>
+          <label id="bookingDepositField">Abono para reservar<input name="depositAmount" type="number" min="0.01" step="0.01"></label>
+          <label id="planMethodField">Método de pago<select name="method"><option value="CASH">Efectivo</option><option value="CARD">Tarjeta</option><option value="TRANSFER">Transferencia</option><option value="OTHER">Otro</option></select></label>
+        </div>
+        <p id="paymentPlanHint" class="form-hint"></p>
+        <div class="dialog-actions"><button class="button button-primary" type="submit" id="paymentPlanSubmit">Registrar abono recibido</button></div>
+      </form>
+    </section>
     <div id="paymentHistory"></div>
     <form id="paymentForm" class="dialog-form payment-form">
       <div id="paymentError" class="inline-alert hidden"></div>
-      <div class="form-grid"><label>Movimiento<select name="type"><option value="PAYMENT">Pago del alquiler</option><option value="PAYMENT_REFUND">Reembolso de pago</option><option value="DEPOSIT">Depósito recibido</option><option value="DEPOSIT_REFUND">Devolución de depósito</option></select></label>
+      <div class="form-grid"><label>Movimiento<select name="type"><option value="PAYMENT">Pago del alquiler</option><option value="PAYMENT_REFUND">Reembolso de pago</option><option value="DEPOSIT">Depósito de garantía recibido</option><option value="DEPOSIT_REFUND">Devolución de garantía</option></select></label>
       <label>Método<select name="method"><option value="CASH">Efectivo</option><option value="CARD">Tarjeta</option><option value="TRANSFER">Transferencia</option><option value="OTHER">Otro</option></select></label>
       <label>Importe<input name="amount" type="number" min="0.01" step="0.01" required></label><label>Nota<input name="note" maxlength="1000" placeholder="Referencia opcional"></label></div>
       <div class="dialog-actions"><button class="button button-primary" type="submit">Registrar movimiento</button></div>
     </form>
   </div></dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <section id="printReceipt" aria-hidden="true"></section>
 </body>
 </html>

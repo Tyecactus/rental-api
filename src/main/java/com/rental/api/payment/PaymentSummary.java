@@ -7,7 +7,7 @@ import java.util.UUID;
 
 public record PaymentSummary(
         BigDecimal totalAmount, String currency, BigDecimal paidAmount, BigDecimal balance,
-        BigDecimal depositHeld, List<Entry> entries) {
+        BigDecimal depositHeld, PaymentPlan plan, boolean canChoosePlan, List<Entry> entries) {
     public record Entry(UUID id, PaymentType type, PaymentMethod method, BigDecimal amount,
             String note, OffsetDateTime createdAt) {}
 }

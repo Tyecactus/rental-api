@@ -23,7 +23,10 @@ public class ReservationService {
     private static final String COLUMNS = "id, company_id, customer_id, vehicle_id, starts_at, ends_at, "
             + "daily_rate, rental_days, total_amount, currency, status, note, created_at, "
             + "picked_up_at, pickup_mileage, pickup_fuel_percent, pickup_notes, "
-            + "returned_at, return_mileage, return_fuel_percent, return_notes";
+            + "returned_at, return_mileage, return_fuel_percent, return_notes, "
+            + "coalesce((select sum(case when p.entry_type in ('PAYMENT','BOOKING_DEPOSIT') then p.amount "
+            + "when p.entry_type='PAYMENT_REFUND' then -p.amount else 0 end) from rental_payments p "
+            + "where p.reservation_id=reservations.id and p.company_id=reservations.company_id),0) as paid_amount";
     private final JdbcTemplate jdbc;
 
     public ReservationService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
@@ -93,7 +96,7 @@ public class ReservationService {
         if (reservation.status() != ReservationStatus.CONFIRMED) {
             throw new ResourceConflictException("Reservation cannot be cancelled in its current status");
         }
-        BigDecimal retained = jdbc.queryForObject("select coalesce(sum(case when entry_type in ('PAYMENT','DEPOSIT') "
+        BigDecimal retained = jdbc.queryForObject("select coalesce(sum(case when entry_type in ('PAYMENT','BOOKING_DEPOSIT','DEPOSIT') "
                 + "then amount else -amount end),0) from rental_payments where company_id=? and reservation_id=?",
                 BigDecimal.class, companyId, id);
         if (retained != null && retained.signum() > 0) {
@@ -182,6 +185,9 @@ public class ReservationService {
 
     private static ReservationResponse map(ResultSet rs) throws SQLException {
         var created = rs.getTimestamp("created_at");
+        var paid = rs.getBigDecimal("paid_amount");
+        var status = ReservationStatus.valueOf(rs.getString("status"));
+        var balance = status == ReservationStatus.CANCELLED ? BigDecimal.ZERO : rs.getBigDecimal("total_amount").subtract(paid);
         return new ReservationResponse(
                 rs.getObject("id", UUID.class),
                 rs.getObject("company_id", UUID.class),
@@ -193,7 +199,7 @@ public class ReservationService {
                 rs.getInt("rental_days"),
                 rs.getBigDecimal("total_amount"),
                 rs.getString("currency").trim(),
-                ReservationStatus.valueOf(rs.getString("status")),
+                status,
                 rs.getString("note"),
                 created.toLocalDateTime(),
                 rs.getObject("picked_up_at", OffsetDateTime.class),
@@ -203,7 +209,7 @@ public class ReservationService {
                 rs.getObject("returned_at", OffsetDateTime.class),
                 rs.getBigDecimal("return_mileage"),
                 rs.getObject("return_fuel_percent", Integer.class),
-                rs.getString("return_notes"));
+                rs.getString("return_notes"), paid, balance);
     }
 
     private static String normalize(String value) {

@@ -6,7 +6,7 @@ Backend for the Rental system. Current stack: Spring Boot 4.2.0, Java 25, Maven 
 
 1. Start PostgreSQL and make sure database `rental_db` contains the project schema.
 2. Check `src/main/resources/application.properties` for the local datasource settings.
-3. Apply pending SQL migrations in order. For a new local database with the existing company and vehicle schema, run V2 through V5 from `src/main/resources/db/migration` with `psql -d rental_db -f <migration-file>`. Apply each migration only once.
+3. Apply pending SQL migrations in order. For a new local database with the existing company and vehicle schema, run V2 through V6 from `src/main/resources/db/migration` with `psql -d rental_db -f <migration-file>`. Apply each migration only once.
 4. In a terminal at the project root, run:
 
    ```bash
@@ -153,3 +153,17 @@ The corresponding endpoints are `POST /api/v1/reservations/{id}/pickup` and `POS
 Apply `V5__rental_payments.sql` after V4. The payments button on a reservation shows the total, amount paid, outstanding balance, held deposit and movement history. Record rental payments, payment refunds, deposits and deposit returns in the reservation currency. Deposits are tracked separately from rental payments. Refunds cannot exceed the amount held or paid. A confirmed reservation with outstanding payments or deposits must be refunded before cancellation.
 
 Use `GET` or `POST /api/v1/reservations/{id}/payments`. A POST accepts `{"type":"PAYMENT","method":"CASH","amount":100,"note":"Pago inicial"}`. Supported types are `PAYMENT`, `PAYMENT_REFUND`, `DEPOSIT` and `DEPOSIT_REFUND`. Methods are `CASH`, `CARD`, `TRANSFER` and `OTHER`. These records track payments made elsewhere and do not charge a card.
+
+## Reports and printable receipts
+
+Open **Reportes** to view reservations by pickup date and payment movements by recording date. Totals are grouped by currency. The report accepts a period of up to one year through `GET /api/v1/reports/operations?from=...&until=...`, with offset date-times and an exclusive end.
+
+In a reservation's payment history, select **Imprimir comprobante** for a recorded movement. The browser opens its print dialog, where the receipt can also be saved as a PDF. This is an internal record, not a fiscal invoice.
+
+## Reservation payment plans
+
+Apply `V6__reservation_payment_plans.sql` after V5. In **Ver pagos**, a confirmed reservation without rental payments can use **Reserva con depósito** to record an advance against the rental total, or **Reserva rápida** to save payment on pickup or record the full amount received now. The booking advance reduces the outstanding balance. The separate deposit movements in the payment form represent refundable security deposits.
+
+## Reservation panels
+
+**Reservas activas** shows confirmed and in-progress rentals. **Reservas completadas** shows completed rentals. Cancelled reservations remain available under **Ver canceladas**. Each row shows the rental total and outstanding balance. The reservation form accepts pickup and return dates and calculates the rental days and estimated total. The return column displays the rental duration.

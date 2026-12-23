@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.rental.api.auth.AuthenticatedUser;
 import com.rental.api.auth.CompanyAccessService;
 import com.rental.api.payment.PaymentRequest;
+import com.rental.api.payment.PaymentPlanRequest;
 import com.rental.api.payment.PaymentService;
 import com.rental.api.payment.PaymentSummary;
 
@@ -47,5 +48,12 @@ public class PaymentController {
             Authentication authentication, @RequestHeader("X-Company-Id") UUID companyId) {
         companyAccess.requireMembership(authenticatedUser.id(authentication), companyId);
         return payments.record(companyId, id, request);
+    }
+
+    @PostMapping("/plan")
+    public PaymentSummary choosePlan(@PathVariable UUID id, @Valid @RequestBody PaymentPlanRequest request,
+            Authentication authentication, @RequestHeader("X-Company-Id") UUID companyId) {
+        companyAccess.requireMembership(authenticatedUser.id(authentication), companyId);
+        return payments.choosePlan(companyId, id, request);
     }
 }
