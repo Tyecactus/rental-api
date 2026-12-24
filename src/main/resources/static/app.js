@@ -2,12 +2,125 @@ const state = {
   token: sessionStorage.getItem('rental.token') || '',
   email: sessionStorage.getItem('rental.email') || '',
   companyId: sessionStorage.getItem('rental.company') || '',
-  companies: [], role: '', vehicles: [], customers: [], reservations: [],
+  companies: [], role: '', vehicles: [], customers: [], reservations: [], appearance: '#117b70',
   authMode: 'login', toastTimer: null
 };
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const logoUrls = new Map(), logoLoads = new Map(), logoVersions = new Map();
+let pendingLogoFile = null, pendingLogoUrl = null, logoSelection = 0, currentHasLogo = false;
+
+function setLogoElement(element, companyId, fallback) {
+  element.dataset.logoCompany = companyId;
+  element.dataset.logoFallback = fallback;
+  if (element.id === 'logoPreview' && pendingLogoUrl) {
+    const image = document.createElement('img'); image.src = pendingLogoUrl; image.alt = '';
+    element.replaceChildren(image); return;
+  }
+  const url = logoUrls.get(companyId);
+  if (url) {
+    const image = document.createElement('img'); image.src = url; image.alt = '';
+    element.replaceChildren(image);
+  } else element.textContent = fallback;
+}
+function refreshLogoElements(companyId) {
+  $$('[data-logo-company]').filter(element => element.dataset.logoCompany === companyId)
+    .forEach(element => setLogoElement(element, companyId, element.dataset.logoFallback));
+}
+function invalidateLogo(companyId) {
+  logoVersions.set(companyId, (logoVersions.get(companyId) || 0) + 1);
+  if (logoUrls.has(companyId)) URL.revokeObjectURL(logoUrls.get(companyId));
+  logoUrls.delete(companyId); logoLoads.delete(companyId);
+  refreshLogoElements(companyId);
+}
+async function fetchCompanyLogo(companyId, hasLogo) {
+  if (!hasLogo) { invalidateLogo(companyId); return; }
+  if (logoUrls.has(companyId)) { refreshLogoElements(companyId); return; }
+  if (logoLoads.has(companyId)) return logoLoads.get(companyId);
+  const version = logoVersions.get(companyId) || 0;
+  const load = (async () => {
+    const response = await fetch('/api/v1/companies/' + companyId + '/appearance/logo', {
+      headers:{Authorization:'Bearer ' + state.token}
+    });
+    if (!response.ok) throw new Error('No se pudo cargar el logo.');
+    const blob = await response.blob();
+    if ((logoVersions.get(companyId) || 0) !== version) return;
+    logoUrls.set(companyId, URL.createObjectURL(blob));
+    refreshLogoElements(companyId);
+  })();
+  logoLoads.set(companyId, load);
+  try { await load; } finally { if (logoLoads.get(companyId) === load) logoLoads.delete(companyId); }
+}
+function resetLogoSelection() {
+  logoSelection++;
+  if (pendingLogoUrl) URL.revokeObjectURL(pendingLogoUrl);
+  pendingLogoFile = null; pendingLogoUrl = null;
+  $('#logoFile').value = ''; $('#logoCamera').value = '';
+  $('#saveLogo').disabled = true;
+  setFormError('#logoError');
+}
+function showLogoEditor(companyId, hasLogo) {
+  currentHasLogo = hasLogo;
+  const name = state.companies.find(company => company.id === companyId)?.name || 'R';
+  setLogoElement($('#logoPreview'), companyId, name.charAt(0).toUpperCase());
+  $('#removeLogo').classList.toggle('hidden', !hasLogo);
+}
+async function prepareLogo(file) {
+  if (!file) return;
+  const selection = ++logoSelection, companyId = state.companyId;
+  setFormError('#logoError');
+  const source = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = source;
+    await image.decode();
+    const scale = Math.min(1, 512 / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve, reject) => canvas.toBlob(value =>
+      value ? resolve(value) : reject(new Error('No se pudo preparar la imagen.')), 'image/png'));
+    if (selection !== logoSelection || companyId !== state.companyId) return;
+    if (pendingLogoUrl) URL.revokeObjectURL(pendingLogoUrl);
+    pendingLogoFile = new File([blob], 'logo.png', {type:'image/png'});
+    pendingLogoUrl = URL.createObjectURL(blob);
+    setLogoElement($('#logoPreview'), companyId, 'R');
+    $('#saveLogo').disabled = false;
+  } catch {
+    if (selection === logoSelection) setFormError('#logoError', 'No se pudo abrir esa imagen. Prueba con PNG o JPEG.');
+  } finally { URL.revokeObjectURL(source); }
+}
+$('#chooseLogo').addEventListener('click', () => $('#logoFile').click());
+$('#cameraLogo').addEventListener('click', () => $('#logoCamera').click());
+['#logoFile','#logoCamera'].forEach(selector => $(selector).addEventListener('change', event => {
+  prepareLogo(event.target.files[0]); event.target.value = '';
+}));
+$('#logoForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!pendingLogoFile) return;
+  const companyId = state.companyId, button = $('#saveLogo'), body = new FormData();
+  body.append('file', pendingLogoFile);
+  button.disabled = true; setFormError('#logoError');
+  try {
+    await api('/api/v1/companies/' + companyId + '/appearance/logo', {method:'POST', body});
+    invalidateLogo(companyId);
+    if (companyId === state.companyId) { resetLogoSelection(); showLogoEditor(companyId, true); }
+    await fetchCompanyLogo(companyId, true);
+    showToast('Logo guardado.');
+  } catch (error) { setFormError('#logoError', error.message); button.disabled = !pendingLogoFile; }
+});
+$('#removeLogo').addEventListener('click', async () => {
+  if (!currentHasLogo || !confirm('¿Quitar el logo de esta empresa?')) return;
+  const companyId = state.companyId;
+  try {
+    await api('/api/v1/companies/' + companyId + '/appearance/logo', {method:'DELETE'});
+    invalidateLogo(companyId);
+    if (companyId === state.companyId) { resetLogoSelection(); showLogoEditor(companyId, false); }
+    showToast('Logo eliminado.');
+  } catch (error) { setFormError('#logoError', error.message); }
+});
 
 async function api(path, options = {}) {
   const headers = new Headers(options.headers || {});
@@ -52,9 +165,13 @@ function showAuth(message = '') {
 }
 
 function logout(showMessage = true) {
+  [...new Set([...logoUrls.keys(), ...logoLoads.keys()])].forEach(invalidateLogo);
+  resetLogoSelection();
   state.token = ''; state.companyId = ''; state.companies = []; state.role = '';
   sessionStorage.removeItem('rental.token'); sessionStorage.removeItem('rental.company'); sessionStorage.removeItem('rental.email');
   $('#companySelect').innerHTML = '';
+  state.appearance = '#117b70'; applyTheme(state.appearance);
+  personalTheme = 'system'; applyPersonalTheme();
   if (showMessage) showToast('Sesión cerrada.'); else showAuth('Tu sesión venció. Inicia sesión de nuevo.');
   if (showMessage) showAuth();
 }
@@ -84,17 +201,28 @@ async function enterApp(tokenResponse, email) {
 }
 
 function populateCompanies() {
+  loadPersonalTheme();
   $('#companySelect').innerHTML = state.companies.map(company =>
     `<option value="${escapeHtml(company.id)}">${escapeHtml(company.name)}</option>`).join('');
   $('#companySelect').value = state.companyId;
   const selected = state.companies.find(company => company.id === state.companyId);
   state.role = selected?.role || '';
+  $('#companyBrandName').textContent = selected?.name || 'Rental';
+  resetLogoSelection();
+  setLogoElement($('#companyBrandMark'), state.companyId, (selected?.name || 'R').charAt(0).toUpperCase());
+  showLogoEditor(state.companyId, false);
   $('#roleLabel').textContent = state.role === 'OWNER' ? 'Propietario' : state.role === 'ADMIN' ? 'Administrador' : 'Empleado';
   $$('.manager-only').forEach(element => element.classList.toggle('hidden', !['OWNER','ADMIN'].includes(state.role)));
+  $$('.owner-only').forEach(element => element.classList.toggle('hidden', state.role !== 'OWNER'));
+  const managesCompanies = state.companies.some(company => ['OWNER','ADMIN'].includes(company.role));
+  $$('.platform-only').forEach(element => element.classList.toggle('hidden', !managesCompanies));
+  if (!managesCompanies && $('#view-platform').classList.contains('active')) showView('home');
+  if (state.role !== 'OWNER' && $('#view-settings').classList.contains('active')) showView('home');
+  loadAppearance();
 }
 
 async function loadWorkspace() {
-  $('#breadcrumbPage').textContent = $('.nav-item.active')?.textContent.trim() || 'Resumen';
+  updateBreadcrumb();
   try {
     const [vehicles, customers, reservations] = await Promise.all([
       api('/api/v1/vehicles'), api('/api/v1/customers'), api('/api/v1/reservations')
@@ -103,6 +231,108 @@ async function loadWorkspace() {
     renderAll();
   } catch (error) { showToast(error.message, true); }
 }
+
+function colorChannels(hex) {
+  return [1,3,5].map(index => parseInt(hex.slice(index,index+2),16));
+}
+function colorHex(channels) {
+  return '#' + channels.map(value => Math.round(value).toString(16).padStart(2,'0')).join('');
+}
+function luminance(channels) {
+  const [r,g,b] = channels.map(value => {
+    const c = value / 255;
+    return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126*r + 0.7152*g + 0.0722*b;
+}
+function applyTheme(hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return;
+  const channels = colorChannels(hex);
+  let accent = [...channels];
+  const dark = document.documentElement.dataset.theme === 'dark';
+  if (dark) {
+    const surface = luminance([29,41,45]);
+    while ((luminance(accent) + 0.05) / (surface + 0.05) < 4.5) {
+      accent = accent.map(value => Math.ceil(value + (255 - value) * 0.08));
+    }
+  } else {
+    while (1.05 / (luminance(accent) + 0.05) < 4.5) accent = accent.map(value => Math.floor(value * 0.94));
+  }
+  const root = document.documentElement.style;
+  root.setProperty('--brand', hex);
+  root.setProperty('--on-brand', luminance(channels) >= 0.179 ? '#000000' : '#ffffff');
+  root.setProperty('--teal', colorHex(accent));
+  root.setProperty('--teal-dark', colorHex(accent.map(value => Math.floor(value * 0.85))));
+  root.setProperty('--teal-soft', colorHex(channels.map((value, index) =>
+    dark ? value * 0.22 + [29,41,45][index] * 0.78 : value * 0.12 + 255 * 0.88)));
+}
+const deviceTheme = window.matchMedia('(prefers-color-scheme: dark)');
+let personalTheme = 'system';
+function applyPersonalTheme() {
+  const dark = personalTheme === 'dark' || (personalTheme === 'system' && deviceTheme.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  applyTheme(state.appearance);
+}
+function loadPersonalTheme() {
+  const key = 'rental.theme.' + (state.email || '').toLowerCase();
+  personalTheme = state.email ? (localStorage.getItem(key) || 'system') : 'system';
+  if (!['system','light','dark'].includes(personalTheme)) personalTheme = 'system';
+  $('#themeMode').value = personalTheme;
+  applyPersonalTheme();
+}
+$('#themeMode').addEventListener('change', event => {
+  personalTheme = event.target.value;
+  if (state.email) localStorage.setItem('rental.theme.' + state.email.toLowerCase(), personalTheme);
+  applyPersonalTheme();
+});
+deviceTheme.addEventListener('change', () => { if (personalTheme === 'system') applyPersonalTheme(); });
+function appearanceFields(hex) {
+  $('#brandColorPicker').value = hex;
+  $('#brandColorText').value = hex;
+  $('#themePreviewMark').style.background = hex;
+  $('#themePreviewMark').style.color = luminance(colorChannels(hex)) >= 0.179 ? '#000000' : '#ffffff';
+  $('#themePreviewMark').textContent = (state.companies.find(item => item.id === state.companyId)?.name || 'R').charAt(0).toUpperCase();
+}
+async function loadAppearance() {
+  const companyId = state.companyId;
+  const logoVersion = logoVersions.get(companyId) || 0;
+  state.appearance = '#117b70';
+  applyTheme(state.appearance); appearanceFields(state.appearance);
+  try {
+    const result = await api('/api/v1/companies/' + companyId + '/appearance');
+    if (companyId !== state.companyId) return;
+    state.appearance = result.brandColor;
+    applyTheme(state.appearance); appearanceFields(state.appearance);
+    if ((logoVersions.get(companyId) || 0) === logoVersion) {
+      showLogoEditor(companyId, result.hasLogo);
+      await fetchCompanyLogo(companyId, result.hasLogo);
+    }
+  } catch (error) { if (companyId === state.companyId) showToast(error.message, true); }
+}
+$('#brandColorPicker').addEventListener('input', event => appearanceFields(event.target.value));
+$('#brandColorText').addEventListener('input', event => {
+  if (/^#[0-9a-f]{6}$/i.test(event.target.value)) appearanceFields(event.target.value);
+});
+$$('[data-theme-color]').forEach(button => button.addEventListener('click', () => appearanceFields(button.dataset.themeColor)));
+$('#resetAppearance').addEventListener('click', () => appearanceFields('#117b70'));
+$('#appearanceForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const companyId = state.companyId, button = event.currentTarget.querySelector('[type="submit"]');
+  button.disabled = true; setFormError('#appearanceError');
+  try {
+    const result = await api('/api/v1/companies/' + companyId + '/appearance', {
+      method:'PUT', body:{brandColor:$('#brandColorText').value}
+    });
+    if (companyId === state.companyId) {
+      state.appearance = result.brandColor; applyTheme(state.appearance); appearanceFields(state.appearance);
+      showToast('Color de empresa guardado.');
+    }
+  } catch (error) { setFormError('#appearanceError', error.message); }
+  finally { button.disabled = false; }
+});
+$('#settingsShortcut').addEventListener('click', () => showView('settings'));
+$('#platformShortcut').addEventListener('click', () => showView('platform'));
+$('#companyBrand').addEventListener('click', event => { event.preventDefault(); showView('home'); });
 
 function renderAll() {
   const activeVehicles = state.vehicles.filter(item => item.operationalStatus === 'ACTIVE');
@@ -215,11 +445,129 @@ function closeDialog(id) { $(id).close(); }
 function selectedOption(form,name) { return form.elements.namedItem(name).value; }
 
 function showView(view) {
+  if (view === 'settings' && state.role !== 'OWNER') return;
+  if (view === 'platform' && !state.companies.some(company => ['OWNER','ADMIN'].includes(company.role))) return;
   $$('.view').forEach(item => item.classList.toggle('active',item.id===`view-${view}`));
   $$('.nav-item').forEach(item => item.classList.toggle('active',item.dataset.view===view));
-  const active=$('.nav-item.active'); $('#breadcrumbPage').textContent=active?.textContent.trim() || 'Resumen';
+  updateBreadcrumb();
+  if (view === 'settings') appearanceFields(state.appearance);
   if (view === 'reports') loadReport();
+  if (view === 'platform') loadPlatform();
 }
+function updateBreadcrumb() {
+  $('#breadcrumbPage').textContent = $('.nav-item.active')?.dataset.label || 'Resumen';
+}
+let platformRows = new Map();
+let platformRequest = 0;
+const subscriptionLabels = {TRIAL:'Prueba', ACTIVE:'Activa', PAUSED:'Pausada', CANCELLED:'Cancelada'};
+async function loadPlatform() {
+  const request = ++platformRequest;
+  const companies = state.companies.filter(company => ['OWNER','ADMIN'].includes(company.role));
+  $('#platformContent').textContent = 'Consultando empresas…';
+  const results = await Promise.allSettled(companies.map(async company => ({
+    company, overview:await api('/api/v1/companies/' + company.id + '/subscription', {company:false})
+  })));
+  if (request !== platformRequest) return;
+  platformRows = new Map();
+  results.forEach((result, index) => {
+    const row = result.status === 'fulfilled' ? result.value : {company:companies[index], error:true};
+    platformRows.set(row.company.id, row);
+  });
+  const rows = [...platformRows.values()];
+  const month = localDate(new Date()).slice(0,7);
+  const revenue = rows.reduce((sum, row) => sum + (row.overview?.payments || [])
+    .filter(payment => payment.paidOn.startsWith(month)).reduce((total, payment) => total + Number(payment.amount), 0), 0);
+  $('#platformCompanies').textContent = rows.length;
+  $('#platformActive').textContent = rows.filter(row => row.overview?.subscription?.status === 'ACTIVE' && !row.overview.subscription.overdue).length;
+  $('#platformRevenue').textContent = money(revenue, 'DOP');
+  $('#platformContent').innerHTML = rows.length ? '<table class="data-table"><thead><tr><th>Rentadora</th><th>Flota activa</th><th>Plan</th><th>Mensualidad</th><th>Estado</th><th>Vigente hasta</th><th></th></tr></thead><tbody>' +
+    rows.map(({company, overview, error}) => {
+      const sub = overview?.subscription;
+      const plan = overview?.plans.find(item => item.code === sub?.planCode);
+      const status = sub ? (sub.overdue ? 'Vencida' : subscriptionLabels[sub.status]) : 'Sin configurar';
+      return '<tr><td><div class="company-identity"><span class="company-logo-thumb" data-logo-company="' +
+        escapeHtml(company.id) + '" data-logo-fallback="' + escapeHtml(company.name.charAt(0).toUpperCase()) + '">' +
+        escapeHtml(company.name.charAt(0).toUpperCase()) + '</span><strong>' + escapeHtml(company.name) +
+        '</strong></div></td><td>' + (overview?.vehicleCount ?? '—') +
+        '</td><td>' + escapeHtml(plan?.name || '—') + '</td><td>' + (sub ? money(sub.monthlyAmount,'DOP') : '—') +
+        '</td><td>' + (error ? 'No disponible' : escapeHtml(status)) + '</td><td>' + (sub ? formatDate(sub.paidThrough + 'T12:00:00') : '—') +
+        '</td><td>' + (error ? '' : '<button class="text-button" type="button" data-subscription="' + escapeHtml(company.id) + '">Gestionar</button>') + '</td></tr>';
+    }).join('') + '</tbody></table>' : '<p class="form-hint table-empty">No hay empresas administradas.</p>';
+  rows.forEach(async ({company}) => {
+    refreshLogoElements(company.id);
+    try {
+      const appearance = await api('/api/v1/companies/' + company.id + '/appearance', {company:false});
+      await fetchCompanyLogo(company.id, appearance.hasLogo);
+    } catch { /* Keep the company initial when the logo is unavailable. */ }
+  });
+}
+function openSubscription(id) {
+  const row = platformRows.get(id);
+  if (!row?.overview) return;
+  const {company, overview} = row, sub = overview.subscription;
+  const form = $('#subscriptionForm'), payment = $('#subscriptionPaymentForm');
+  form.reset(); payment.reset();
+  form.dataset.companyId = id;
+  payment.dataset.companyId = id;
+  $('#subscriptionTitle').textContent = company.name;
+  form.elements.planCode.innerHTML = overview.plans.map(plan =>
+    '<option value="' + escapeHtml(plan.code) + '">' + escapeHtml(plan.name) + ' · hasta ' + plan.suggestedVehicles + ' vehículos</option>').join('');
+  if (sub) form.elements.planCode.value = sub.planCode;
+  form.elements.monthlyAmount.value = sub?.monthlyAmount ?? overview.plans[0]?.monthlyAmount ?? '';
+  form.elements.status.value = sub?.status || 'TRIAL';
+  const next = new Date(); next.setDate(next.getDate() + 30);
+  form.elements.paidThrough.value = sub?.paidThrough || localDate(next);
+  payment.elements.amount.value = sub?.monthlyAmount || '';
+  payment.elements.paidOn.value = localDate(new Date());
+  const covered = new Date((sub?.paidThrough || localDate(new Date())) + 'T12:00:00');
+  if (covered < new Date()) covered.setTime(Date.now());
+  covered.setMonth(covered.getMonth() + 1);
+  payment.elements.coversThrough.value = localDate(covered);
+  $('#subscriptionPayments').classList.toggle('hidden', !sub);
+  payment.classList.toggle('hidden', !sub || ['PAUSED','CANCELLED'].includes(sub.status));
+  $('#subscriptionHistory').innerHTML = overview.payments.length ? overview.payments.map(item =>
+    '<div class="handover-entry"><strong>' + money(item.amount,'DOP') + '</strong><p>' +
+    formatDate(item.paidOn + 'T12:00:00') + ' · cubre hasta ' + formatDate(item.coversThrough + 'T12:00:00') +
+    ' · ' + escapeHtml(methodLabels[item.method] || item.method) + (item.note ? ' · ' + escapeHtml(item.note) : '') + '</p></div>').join('')
+    : '<p class="form-hint">Todavía no hay pagos registrados.</p>';
+  setFormError('#subscriptionError'); setFormError('#subscriptionPaymentError');
+  openDialog('#subscriptionDialog');
+}
+$('#platformContent').addEventListener('click', event => {
+  const button = event.target.closest('[data-subscription]');
+  if (button) openSubscription(button.dataset.subscription);
+});
+$('#subscriptionForm').elements.planCode.addEventListener('change', event => {
+  const row = platformRows.get($('#subscriptionForm').dataset.companyId);
+  const plan = row?.overview.plans.find(item => item.code === event.target.value);
+  if (plan) $('#subscriptionForm').elements.monthlyAmount.value = plan.monthlyAmount;
+});
+$('#subscriptionForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget, button = form.querySelector('[type="submit"]');
+  button.disabled = true; setFormError('#subscriptionError');
+  try {
+    await api('/api/v1/companies/' + form.dataset.companyId + '/subscription', {method:'PUT', company:false, body:{
+      planCode:form.elements.planCode.value, monthlyAmount:Number(form.elements.monthlyAmount.value),
+      status:form.elements.status.value, paidThrough:form.elements.paidThrough.value
+    }});
+    closeDialog('#subscriptionDialog'); showToast('Suscripción guardada.'); await loadPlatform();
+  } catch (error) { setFormError('#subscriptionError', error.message); }
+  finally { button.disabled = false; }
+});
+$('#subscriptionPaymentForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget, button = form.querySelector('[type="submit"]');
+  button.disabled = true; setFormError('#subscriptionPaymentError');
+  try {
+    await api('/api/v1/companies/' + form.dataset.companyId + '/subscription/payments', {method:'POST', company:false, body:{
+      amount:Number(form.elements.amount.value), paidOn:form.elements.paidOn.value,
+      coversThrough:form.elements.coversThrough.value, method:form.elements.method.value, note:form.elements.note.value.trim() || null
+    }});
+    closeDialog('#subscriptionDialog'); showToast('Pago de suscripción registrado.'); await loadPlatform();
+  } catch (error) { setFormError('#subscriptionPaymentError', error.message); }
+  finally { button.disabled = false; }
+});
 function openVehicle(vehicle = null) {
   if (!['OWNER','ADMIN'].includes(state.role)) return;
   const form=$('#vehicleForm'); form.reset(); setFormError('#vehicleFormError');
@@ -567,4 +915,5 @@ async function initialize() {
     } catch { logout(false); }
   } else showAuth();
 }
+applyPersonalTheme();
 initialize();

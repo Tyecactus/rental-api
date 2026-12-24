@@ -1,0 +1,3 @@
+BEGIN;
+ALTER TABLE companies ADD COLUMN brand_logo BYTEA;
+COMMIT;

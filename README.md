@@ -6,7 +6,7 @@ Backend for the Rental system. Current stack: Spring Boot 4.2.0, Java 25, Maven 
 
 1. Start PostgreSQL and make sure database `rental_db` contains the project schema.
 2. Check `src/main/resources/application.properties` for the local datasource settings.
-3. Apply pending SQL migrations in order. For a new local database with the existing company and vehicle schema, run V2 through V6 from `src/main/resources/db/migration` with `psql -d rental_db -f <migration-file>`. Apply each migration only once.
+3. Apply pending SQL migrations in order. For a new local database with the existing company and vehicle schema, run V2 through V9 from `src/main/resources/db/migration` with `psql -d rental_db -f <migration-file>`. Apply each migration only once.
 4. In a terminal at the project root, run:
 
    ```bash
@@ -167,3 +167,13 @@ Apply `V6__reservation_payment_plans.sql` after V5. In **Ver pagos**, a confirme
 ## Reservation panels
 
 **Reservas activas** shows confirmed and in-progress rentals. **Reservas completadas** shows completed rentals. Cancelled reservations remain available under **Ver canceladas**. Each row shows the rental total and outstanding balance. The reservation form accepts pickup and return dates and calculates the rental days and estimated total. The return column displays the rental duration.
+
+## Company appearance
+
+Apply `V7__company_appearance.sql` after V6. The company owner can open **Ajustes**, choose a suggested color or enter a hexadecimal color, and save it for the selected company. Other members see that company's appearance when they open its workspace.
+
+## Platform subscriptions
+
+Apply `V8__platform_subscriptions.sql` after V7. The **Plataforma** panel shows companies managed by the current account, suggested plans, expiry dates and manually recorded subscription payments. It does not collect money. See [the pilot launch plan](docs/launch-2027.md) for pricing assumptions and remaining work before a paid launch.
+
+Apply `V9__company_logo.sql` after V8. In **Ajustes**, the company owner can select a photo or file, or use the device camera where supported, preview it and save or remove the logo. The logo appears in the company workspace and the platform panel. Images are resized to a maximum of 512 pixels per side. The interface also offers a personal light, dark or system theme, saved in the current browser.

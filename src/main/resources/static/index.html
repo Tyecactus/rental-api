@@ -47,15 +47,17 @@
 
   <div id="appScreen" class="app-shell hidden">
     <aside class="sidebar">
-      <a class="brand" href="#home"><span class="brand-mark">R</span><span>rental<span class="brand-dot">.</span></span></a>
+      <a class="brand" href="#home" id="companyBrand"><span class="brand-mark" id="companyBrandMark">R</span><span id="companyBrandName">rental.</span></a>
       <div class="side-label">ESPACIO DE TRABAJO</div>
       <nav class="side-nav" aria-label="Navegación principal">
-        <button class="nav-item active" data-view="home"><span class="nav-icon">⌂</span>Resumen</button>
-        <button class="nav-item" data-view="vehicles"><span class="nav-icon">▣</span>Vehículos<span class="nav-count" id="vehicleNavCount">0</span></button>
-        <button class="nav-item" data-view="customers"><span class="nav-icon">♙</span>Clientes<span class="nav-count" id="customerNavCount">0</span></button>
-        <button class="nav-item" data-view="reservations"><span class="nav-icon">▦</span>Reservas activas<span class="nav-count" id="reservationNavCount">0</span></button>
-        <button class="nav-item" data-view="completed"><span class="nav-icon">✓</span>Reservas completadas<span class="nav-count" id="completedNavCount">0</span></button>
-        <button class="nav-item" data-view="reports"><span class="nav-icon">▥</span>Reportes</button>
+        <button class="nav-item active" data-view="home" data-label="Resumen"><span class="nav-icon">⌂</span><span class="nav-label">Resumen</span></button>
+        <button class="nav-item" data-view="vehicles" data-label="Vehículos"><span class="nav-icon">▣</span><span class="nav-label">Vehículos</span><span class="nav-count" id="vehicleNavCount">0</span></button>
+        <button class="nav-item" data-view="customers" data-label="Clientes"><span class="nav-icon">♙</span><span class="nav-label">Clientes</span><span class="nav-count" id="customerNavCount">0</span></button>
+        <button class="nav-item" data-view="reservations" data-label="Reservas activas"><span class="nav-icon">▦</span><span class="nav-label">Reservas activas</span><span class="nav-count" id="reservationNavCount">0</span></button>
+        <button class="nav-item" data-view="completed" data-label="Reservas completadas"><span class="nav-icon">✓</span><span class="nav-label">Reservas completadas</span><span class="nav-count" id="completedNavCount">0</span></button>
+        <button class="nav-item" data-view="reports" data-label="Reportes"><span class="nav-icon">▥</span><span class="nav-label">Reportes</span></button>
+        <button class="nav-item platform-only platform-nav hidden" data-view="platform" data-label="Plataforma"><span class="nav-icon">◈</span><span class="nav-label">Plataforma</span></button>
+        <button class="nav-item owner-only settings-nav hidden" data-view="settings" data-label="Ajustes"><span class="nav-icon">⚙</span><span class="nav-label">Ajustes</span></button>
       </nav>
       <div class="sidebar-bottom">
         <div class="help-card"><span class="help-icon">✦</span><strong>Tu negocio, en orden</strong><p>Todo lo que necesitas para gestionar tus alquileres.</p></div>
@@ -65,10 +67,13 @@
 
     <main class="main-area">
       <header class="topbar">
-        <div class="breadcrumb"><span>Workspace</span><span class="crumb-slash">/</span><strong id="breadcrumbPage">Resumen</strong></div>
+        <div class="breadcrumb"><strong id="breadcrumbPage">Resumen</strong></div>
         <div class="topbar-actions">
           <span class="today-label" id="todayLabel"></span>
           <span class="topbar-divider"></span>
+          <label class="theme-mode-control"><span aria-hidden="true">◐</span><select id="themeMode" aria-label="Modo de apariencia"><option value="system">Sistema</option><option value="light">Claro</option><option value="dark">Oscuro</option></select></label>
+          <button class="settings-shortcut owner-only hidden" type="button" id="settingsShortcut" aria-label="Ajustes">⚙</button>
+          <button class="settings-shortcut platform-only hidden" type="button" id="platformShortcut" aria-label="Plataforma">◈</button>
           <label class="company-label" for="companySelect">EMPRESA</label>
           <select id="companySelect" class="company-select" aria-label="Seleccionar empresa"></select>
         </div>
@@ -118,10 +123,82 @@
           <p class="form-hint">Las reservas se agrupan por fecha de recogida y los movimientos por fecha de registro. Se usa la moneda guardada al crear cada reserva. Cambiar la moneda del vehículo no modifica reservas anteriores ni convierte sus importes.</p>
           <section class="panel list-panel"><div id="reportContent" class="table-wrap"></div></section>
         </section>
+        <section class="view" id="view-settings">
+          <div class="page-heading"><div><span class="eyebrow">EMPRESA</span><h1>Ajustes<span class="heading-period">.</span></h1><p>Personaliza la apariencia de tu espacio de trabajo.</p></div></div>
+          <section class="panel appearance-panel logo-panel">
+            <div class="panel-heading"><div><h2>Logo de la empresa</h2><p>Se mostrará en tu espacio y en el panel de la plataforma.</p></div></div>
+            <form id="logoForm" class="dialog-form">
+              <div class="logo-editor">
+                <span class="company-logo-preview" id="logoPreview">R</span>
+                <div class="logo-picker-actions">
+                  <button class="button button-quiet" type="button" id="chooseLogo">Elegir foto o archivo</button>
+                  <button class="button button-quiet" type="button" id="cameraLogo">Tomar foto</button>
+                </div>
+              </div>
+              <input class="hidden" id="logoFile" type="file" accept="image/*">
+              <input class="hidden" id="logoCamera" type="file" accept="image/*" capture="environment">
+              <p class="form-hint">La imagen se ajusta al tamaño del logo. Revisa la vista previa antes de guardarla.</p>
+              <div id="logoError" class="inline-alert hidden"></div>
+              <div class="dialog-actions"><button class="button button-quiet hidden" type="button" id="removeLogo">Quitar logo</button><button class="button button-primary" type="submit" id="saveLogo" disabled>Guardar logo</button></div>
+            </form>
+          </section>
+          <section class="panel appearance-panel">
+            <div class="panel-heading"><div><h2>Color de la empresa</h2><p>El color se guarda para la empresa seleccionada.</p></div></div>
+            <form id="appearanceForm" class="dialog-form">
+              <div id="appearanceError" class="inline-alert hidden"></div>
+              <div class="theme-presets" aria-label="Colores sugeridos">
+                <button type="button" data-theme-color="#117b70" style="--swatch:#117b70" aria-label="Verde"></button>
+                <button type="button" data-theme-color="#315bb5" style="--swatch:#315bb5" aria-label="Azul"></button>
+                <button type="button" data-theme-color="#7846a6" style="--swatch:#7846a6" aria-label="Violeta"></button>
+                <button type="button" data-theme-color="#b54737" style="--swatch:#b54737" aria-label="Terracota"></button>
+                <button type="button" data-theme-color="#956015" style="--swatch:#956015" aria-label="Dorado"></button>
+                <button type="button" data-theme-color="#334155" style="--swatch:#334155" aria-label="Pizarra"></button>
+              </div>
+              <div class="form-grid"><label>Elegir color<input type="color" id="brandColorPicker" value="#117b70"></label><label>Código hexadecimal<input id="brandColorText" value="#117b70" maxlength="7" pattern="#[0-9a-fA-F]{6}" required></label></div>
+              <div class="theme-preview"><span class="theme-preview-mark" id="themePreviewMark">R</span><span>Vista previa de la marca</span></div>
+              <div class="dialog-actions"><button type="button" class="button button-quiet" id="resetAppearance">Restablecer</button><button class="button button-primary" type="submit">Guardar color</button></div>
+            </form>
+          </section>
+        </section>
+        <section class="view" id="view-platform">
+          <div class="page-heading"><div><span class="eyebrow">ADMINISTRACIÓN</span><h1>Plataforma<span class="heading-period">.</span></h1><p>Seguimiento de suscripciones de las empresas que administras.</p></div></div>
+          <div class="stats-grid">
+            <article class="stat-card"><div class="stat-top">Empresas</div><div class="stat-value" id="platformCompanies">—</div></article>
+            <article class="stat-card"><div class="stat-top">Suscripciones vigentes</div><div class="stat-value" id="platformActive">—</div></article>
+            <article class="stat-card"><div class="stat-top">Cobrado este mes</div><div class="stat-value" id="platformRevenue">—</div></article>
+          </div>
+          <p class="form-hint">Vista piloto de empresas administradas por esta cuenta. Los pagos se anotan manualmente.</p>
+          <section class="panel list-panel"><div class="panel-heading"><div><h2>Rentadoras y planes</h2><p>Los pagos de suscripción se registran por separado de los alquileres.</p></div></div><div id="platformContent" class="table-wrap"></div></section>
+        </section>
       </div>
     </main>
   </div>
 
+  <dialog id="subscriptionDialog" class="form-dialog"><div class="dialog-form">
+    <div class="dialog-heading"><div><span class="eyebrow">SUSCRIPCIÓN</span><h2 id="subscriptionTitle">Empresa</h2></div><button class="dialog-close" type="button" data-close="subscriptionDialog" aria-label="Cerrar">×</button></div>
+    <form id="subscriptionForm" class="dialog-form payment-form">
+      <div id="subscriptionError" class="inline-alert hidden"></div>
+      <div class="form-grid">
+        <label>Plan<select name="planCode" required></select></label>
+        <label>Precio mensual (DOP)<input name="monthlyAmount" type="number" min="0.01" step="0.01" required></label>
+        <label>Estado<select name="status"><option value="TRIAL">Prueba</option><option value="ACTIVE">Activa</option><option value="PAUSED">Pausada</option><option value="CANCELLED">Cancelada</option></select></label>
+        <label>Vigente hasta<input name="paidThrough" type="date" required></label>
+      </div>
+      <div class="dialog-actions"><button class="button button-primary" type="submit">Guardar suscripción</button></div>
+    </form>
+    <section id="subscriptionPayments" class="payment-plan-section hidden">
+      <h3>Pagos de suscripción</h3><div id="subscriptionHistory"></div>
+      <form id="subscriptionPaymentForm" class="dialog-form payment-form">
+        <div id="subscriptionPaymentError" class="inline-alert hidden"></div>
+        <div class="form-grid"><label>Importe (DOP)<input name="amount" type="number" min="0.01" step="0.01" required></label>
+        <label>Fecha de pago<input name="paidOn" type="date" required></label>
+        <label>Cubre hasta<input name="coversThrough" type="date" required></label>
+        <label>Método<select name="method"><option value="TRANSFER">Transferencia</option><option value="CASH">Efectivo</option><option value="CARD">Tarjeta</option><option value="OTHER">Otro</option></select></label>
+        <label class="field-wide">Nota<input name="note" maxlength="1000"></label></div>
+        <div class="dialog-actions"><button class="button button-primary" type="submit">Registrar pago recibido</button></div>
+      </form>
+    </section>
+  </div></dialog>
   <dialog id="cancelledDialog" class="form-dialog"><div class="dialog-form"><div class="dialog-heading"><div><span class="eyebrow">HISTORIAL</span><h2>Reservas canceladas</h2></div><button class="dialog-close" type="button" data-close="cancelledDialog" aria-label="Cerrar">×</button></div><div id="cancelledContent" class="table-wrap"></div></div></dialog>
   <dialog id="vehicleDialog" class="form-dialog"><form id="vehicleForm" class="dialog-form"><div class="dialog-heading"><div><span class="eyebrow">FLOTA</span><h2 id="vehicleDialogTitle">Agregar vehículo</h2></div><button class="dialog-close" type="button" data-close="vehicleDialog" aria-label="Cerrar">×</button></div><div id="vehicleFormError" class="inline-alert hidden"></div><input type="hidden" name="id"><div class="form-grid"><label>Marca<input name="brand" maxlength="80" required placeholder="Toyota"></label><label>Modelo<input name="model" maxlength="100" required placeholder="Corolla"></label><label>Año<input name="year" type="number" min="1886" max="2100" required placeholder="2024"></label><label>Placa<input name="licensePlate" maxlength="20" required placeholder="A123456"></label><label>VIN<input name="vin" minlength="17" maxlength="17" required placeholder="17 caracteres"></label><label>Color<input name="color" maxlength="50" placeholder="Blanco"></label><label>Millaje<input name="mileage" type="number" min="0" step="0.01" required value="0"></label><label>Unidad de millaje<select name="mileageUnit"><option value="KM">Kilómetros</option><option value="MILES">Millas</option></select></label><label>Transmisión<select name="transmission"><option value="AUTOMATIC">Automática</option><option value="MANUAL">Manual</option></select></label><label>Combustible<select name="fuelType"><option value="GASOLINE">Gasolina</option><option value="DIESEL">Diésel</option><option value="HYBRID">Híbrido</option><option value="ELECTRIC">Eléctrico</option><option value="PLUG_IN_HYBRID">Híbrido enchufable</option></select></label><label>Tarifa diaria<input name="dailyRate" type="number" min="0.01" step="0.01" required placeholder="0.00"></label><label>Moneda<select name="currency"><option value="USD">USD</option><option value="DOP">DOP</option><option value="EUR">EUR</option></select></label></div><div class="dialog-actions"><button class="button button-quiet" type="button" data-close="vehicleDialog">Cancelar</button><button class="button button-primary" type="submit">Guardar vehículo</button></div></form></dialog>
 
