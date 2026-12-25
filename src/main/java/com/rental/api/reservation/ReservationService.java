@@ -33,11 +33,28 @@ public class ReservationService {
 
     public List<ReservationResponse> getAll(UUID companyId, ReservationStatus status) {
         if (status == null) {
-            return jdbc.query("select " + COLUMNS + " from reservations where company_id=? order by starts_at",
+            return jdbc.query("select " + COLUMNS + " from reservations where company_id=? and archived_at is null order by starts_at",
                     (rs, row) -> map(rs), companyId);
         }
-        return jdbc.query("select " + COLUMNS + " from reservations where company_id=? and status=? order by starts_at",
+        return jdbc.query("select " + COLUMNS + " from reservations where company_id=? and status=? and archived_at is null order by starts_at",
                 (rs, row) -> map(rs), companyId, status.name());
+    }
+
+    public List<ReservationResponse> archived(UUID companyId) {
+        return jdbc.query("select " + COLUMNS + " from reservations where company_id=? "
+                + "and status='COMPLETED' and archived_at is not null order by archived_at desc",
+                (rs, row) -> map(rs), companyId);
+    }
+
+    @Transactional
+    public void archive(UUID companyId, UUID id, boolean restore) {
+        int changed = jdbc.update("update reservations set archived_at=" + (restore ? "null" : "current_timestamp")
+                + " where company_id=? and id=? and status='COMPLETED' and archived_at is "
+                + (restore ? "not null" : "null"), companyId, id);
+        if (changed == 0) {
+            getById(companyId, id);
+            throw new ResourceConflictException("Solo se pueden quitar o restaurar reservas completadas en el estado correspondiente");
+        }
     }
 
     public ReservationResponse getById(UUID companyId, UUID id) {

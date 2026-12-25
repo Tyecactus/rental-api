@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -52,6 +53,28 @@ public class ReservationController {
             @RequestHeader("X-Company-Id") UUID companyId) {
         companyAccess.requireMembership(authenticatedUser.id(authentication), companyId);
         return reservationService.getById(companyId, id);
+    }
+
+    @GetMapping("/archived")
+    public List<ReservationResponse> archived(Authentication authentication, @RequestHeader("X-Company-Id") UUID companyId) {
+        companyAccess.requireManager(authenticatedUser.id(authentication), companyId);
+        return reservationService.archived(companyId);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeCompleted(@PathVariable UUID id, Authentication authentication,
+            @RequestHeader("X-Company-Id") UUID companyId) {
+        companyAccess.requireManager(authenticatedUser.id(authentication), companyId);
+        reservationService.archive(companyId, id, false);
+    }
+
+    @PostMapping("/{id}/restore")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void restore(@PathVariable UUID id, Authentication authentication,
+            @RequestHeader("X-Company-Id") UUID companyId) {
+        companyAccess.requireManager(authenticatedUser.id(authentication), companyId);
+        reservationService.archive(companyId, id, true);
     }
 
     @PostMapping

@@ -34,3 +34,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# Accidental nested Maven output
+/src/main/java/com/rental/api/target/

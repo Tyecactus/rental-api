@@ -217,6 +217,7 @@ function populateCompanies() {
   const managesCompanies = state.companies.some(company => ['OWNER','ADMIN'].includes(company.role));
   $$('.platform-only').forEach(element => element.classList.toggle('hidden', !managesCompanies));
   if (!managesCompanies && $('#view-platform').classList.contains('active')) showView('home');
+  if (!['OWNER','ADMIN'].includes(state.role) && $('#view-changes').classList.contains('active')) showView('home');
   if (state.role !== 'OWNER' && $('#view-settings').classList.contains('active')) showView('home');
   loadAppearance();
 }
@@ -343,7 +344,7 @@ function renderAll() {
   $('#statReservations').textContent = confirmed.length;
   $('#vehicleNavCount').textContent = state.vehicles.length;
   $('#customerNavCount').textContent = activeCustomers.length;
-  $('#reservationNavCount').textContent = confirmed.length;
+  $('#reservationNavCount').textContent = state.reservations.filter(item => ['CONFIRMED','IN_PROGRESS'].includes(item.status)).length;
   $('#todayLabel').textContent = new Intl.DateTimeFormat('es-DO', {weekday:'short', day:'numeric', month:'short'}).format(new Date());
   renderVehicles(); renderCustomers(); renderReservations(); renderRecentReservations();
 }
@@ -369,7 +370,9 @@ function reservationActions(item) {
   const history = ['IN_PROGRESS','COMPLETED'].includes(item.status) ? labeled('Ver entrega y devolución','handover-history') : '';
   const cancel = item.status === 'CONFIRMED' && ['OWNER','ADMIN'].includes(state.role)
     ? labeled('Cancelar reserva','cancel-reservation',true) : '';
-  return '<div class="reservation-actions">' + action + history + labeled('Ver pagos','payments') + cancel + '</div>';
+  const remove = item.status === 'COMPLETED' && ['OWNER','ADMIN'].includes(state.role)
+    ? labeled('Eliminar reserva','remove-reservation',true) : '';
+  return '<div class="reservation-actions">' + action + history + labeled('Ver pagos','payments') + cancel + remove + '</div>';
 }
 function renderVehicles() {
   const query = ($('#vehicleSearch')?.value || '').trim().toLowerCase();
@@ -387,17 +390,17 @@ function renderCustomers() {
   if (!rows.length) { content.innerHTML = emptyState('♙', query ? 'No encontramos clientes' : 'Aún no hay clientes', query ? 'Prueba con otro nombre, correo o teléfono.' : 'Registra un cliente para comenzar a crear reservas.', 'Registrar cliente', 'new-customer'); return; }
   content.innerHTML = `<table class="data-table"><thead><tr><th>Cliente</th><th>Contacto</th><th>Licencia</th><th>Estado</th><th></th></tr></thead><tbody>${rows.map(customer => `<tr><td><div class="primary-cell"><strong>${escapeHtml(customer.fullName)}</strong><small>Registrado ${formatDate(customer.createdAt)}</small></div></td><td><div class="primary-cell"><strong>${escapeHtml(customer.email || '—')}</strong><small>${escapeHtml(customer.phone || 'Sin teléfono')}</small></div></td><td>${customer.driverLicenseNumber ? `<div class="primary-cell"><strong>${escapeHtml(customer.driverLicenseNumber)}</strong><small>${escapeHtml(customer.driverLicenseCountry || '')}${customer.driverLicenseExpiresOn ? ' · vence '+formatDate(customer.driverLicenseExpiresOn) : ''}</small></div>` : '—'}</td><td>${statusPill(customer.status)}</td><td><div class="table-actions">${customer.status === 'ACTIVE' ? actionButton('Editar','✎',customer.id,'edit-customer') : ''}${['OWNER','ADMIN'].includes(state.role) && customer.status === 'ACTIVE' ? actionButton('Desactivar','⌫',customer.id,'deactivate-customer',true) : ''}</div></td></tr>`).join('')}</tbody></table>`;
 }
-function reservationTable(rows) {
+function reservationTable(rows, showMedia = false) {
   if (!rows.length) return '<p class="form-hint table-empty">No hay reservas para mostrar.</p>';
   const customers = new Map(state.customers.map(item => [item.id, item]));
   const vehicles = new Map(state.vehicles.map(item => [item.id, item]));
-  return '<table class="data-table"><thead><tr><th>Cliente</th><th>Vehículo</th><th>Recogida</th><th>Devolución</th><th>Total de renta</th><th>Saldo pendiente</th><th>Estado</th><th></th></tr></thead><tbody>' +
+  return '<table class="data-table"><thead><tr><th>Cliente</th><th>Vehículo</th>' + (showMedia ? '<th>Fotos de entrega</th>' : '') + '<th>Recogida</th><th>Devolución</th><th>Total de renta</th><th>Saldo pendiente</th><th>Estado</th><th></th></tr></thead><tbody>' +
     rows.map(item => {
       const customer = customers.get(item.customerId), vehicle = vehicles.get(item.vehicleId);
       return '<tr><td><div class="primary-cell"><strong>' + escapeHtml(customer?.fullName || 'Cliente') +
         '</strong></div></td><td><div class="primary-cell"><strong>' +
         escapeHtml(vehicle ? vehicle.brand + ' ' + vehicle.model : 'Vehículo') + '</strong><small>' +
-        escapeHtml(vehicle?.licensePlate || '') + '</small></div></td><td>' + formatDateTime(item.startsAt) +
+        escapeHtml(vehicle?.licensePlate || '') + '</small></div></td>' + (showMedia ? '<td><div class="reservation-photos" data-reservation-photos="' + escapeHtml(item.id) + '">' + (item.pickedUpAt ? 'Cargando…' : 'Al entregar') + '</div></td>' : '') + '<td>' + formatDateTime(item.startsAt) +
         '</td><td><div class="primary-cell"><strong>' + formatDateTime(item.endsAt) + '</strong><span class="duration-badge">' +
         item.rentalDays + (item.rentalDays === 1 ? ' día' : ' días') + '</span></div></td><td><strong>' + money(item.totalAmount,item.currency) +
         '</strong><small> ' + escapeHtml(item.currency) + '</small></td><td><strong>' + money(item.balance,item.currency) +
@@ -423,12 +426,85 @@ function renderReservations() {
   $('#completedResultCount').textContent = completedRows.length + ' reservas';
   $('#reservationNavCount').textContent = active.length;
   $('#completedNavCount').textContent = completed.length;
-  $('#reservationsContent').innerHTML = reservationTable(activeRows);
+  $('#reservationsContent').innerHTML = reservationTable(activeRows, true);
+  hydrateReservationPhotos();
   $('#completedContent').innerHTML = reservationTable(completedRows);
+}
+let reservationPhotoObserver;
+const reservationPhotoUrls = new Set();
+let reservationPhotoVersion = 0;
+function hydrateReservationPhotos() {
+  const version = ++reservationPhotoVersion;
+  reservationPhotoObserver?.disconnect();
+  reservationPhotoUrls.forEach(url => URL.revokeObjectURL(url));
+  reservationPhotoUrls.clear();
+  const load = async element => {
+    const id = element.dataset.reservationPhotos;
+    if (!state.reservations.find(item => item.id === id)?.pickedUpAt) return;
+    try {
+      const items = await api('/api/v1/reservations/' + id + '/media');
+      const photos = items.filter(item => item.kind === 'PICKUP' && item.contentType.startsWith('image/'));
+      if (version !== reservationPhotoVersion || !element.isConnected) return;
+      element.replaceChildren();
+      if (!photos.length) { element.textContent = 'Sin fotos'; return; }
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'reservation-photo-button';
+      button.dataset.handoverHistory = id;
+      button.setAttribute('aria-label', 'Ver fotos de entrega');
+      element.append(button);
+      await Promise.all(photos.slice(0, 3).map(async photo => {
+        const response = await fetch('/api/v1/reservations/' + id + '/media/' + photo.id, {
+          headers:{Authorization:'Bearer ' + state.token, 'X-Company-Id':state.companyId}
+        });
+        if (!response.ok) return;
+        const blob = await response.blob();
+        if (version !== reservationPhotoVersion || !element.isConnected) return;
+        const url = URL.createObjectURL(blob); reservationPhotoUrls.add(url);
+        const image = document.createElement('img'); image.src = url; image.alt = 'Foto de entrega';
+        button.append(image);
+      }));
+      if (photos.length > 3) button.append(document.createTextNode('+' + (photos.length - 3)));
+    } catch {
+      if (version === reservationPhotoVersion && element.isConnected) element.textContent = 'No disponible';
+    }
+  };
+  const elements = $$('[data-reservation-photos]', $('#reservationsContent'));
+  if ('IntersectionObserver' in window) {
+    reservationPhotoObserver = new IntersectionObserver(entries => entries.forEach(entry => {
+      if (entry.isIntersecting) { reservationPhotoObserver.unobserve(entry.target); load(entry.target); }
+    }), {rootMargin:'150px'});
+    elements.forEach(element => reservationPhotoObserver.observe(element));
+  } else elements.forEach(load);
 }
 $('#showCancelled').addEventListener('click', () => {
   $('#cancelledContent').innerHTML = reservationTable(state.reservations.filter(item => item.status === 'CANCELLED'));
   openDialog('#cancelledDialog');
+});
+async function loadArchivedReservations() {
+  const content = $('#archivedContent');
+  content.textContent = 'Cargando…';
+  try {
+    const rows = await api('/api/v1/reservations/archived');
+    content.innerHTML = rows.length ? rows.map(item => {
+      const customer = state.customers.find(c => c.id === item.customerId);
+      const vehicle = state.vehicles.find(v => v.id === item.vehicleId);
+      return '<div class="media-row"><span><strong>' + escapeHtml(customer?.fullName || 'Cliente') + '</strong> · ' +
+        escapeHtml(vehicle ? vehicle.brand + ' ' + vehicle.model : 'Vehículo') + ' · ' + formatDate(item.startsAt) +
+        '</span><button type="button" class="text-button" data-restore-reservation="' + escapeHtml(item.id) + '">Restaurar</button></div>';
+    }).join('') : '<p class="form-hint">No hay reservas eliminadas de la lista.</p>';
+  } catch (error) { content.textContent = error.message; }
+}
+$('#showArchived').addEventListener('click', () => {
+  openDialog('#archivedDialog'); loadArchivedReservations();
+});
+$('#archivedContent').addEventListener('click', async event => {
+  const button = event.target.closest('[data-restore-reservation]');
+  if (!button) return;
+  button.disabled = true;
+  try {
+    await api('/api/v1/reservations/' + button.dataset.restoreReservation + '/restore', {method:'POST'});
+    showToast('Reserva restaurada.'); await loadWorkspace(); await loadArchivedReservations();
+  } catch (error) { showToast(error.message, true); button.disabled = false; }
 });
 function renderRecentReservations() {
   const rows = [...state.reservations].sort((a,b) => new Date(a.startsAt)-new Date(b.startsAt)).slice(0,5);
@@ -446,17 +522,48 @@ function selectedOption(form,name) { return form.elements.namedItem(name).value;
 
 function showView(view) {
   if (view === 'settings' && state.role !== 'OWNER') return;
+  if (view === 'changes' && !['OWNER','ADMIN'].includes(state.role)) return;
   if (view === 'platform' && !state.companies.some(company => ['OWNER','ADMIN'].includes(company.role))) return;
   $$('.view').forEach(item => item.classList.toggle('active',item.id===`view-${view}`));
-  $$('.nav-item').forEach(item => item.classList.toggle('active',item.dataset.view===view));
+  $$('.nav-item').forEach(item => item.classList.toggle('active',item.dataset.view===view ||
+    (item.id === 'optionsNav' && ['changes','platform','settings'].includes(view))));
+  if (view === 'reservations') selectReservationTab('active');
   updateBreadcrumb();
   if (view === 'settings') appearanceFields(state.appearance);
   if (view === 'reports') loadReport();
   if (view === 'platform') loadPlatform();
+  if (view === 'changes') loadChanges();
 }
 function updateBreadcrumb() {
-  $('#breadcrumbPage').textContent = $('.nav-item.active')?.dataset.label || 'Resumen';
+  const labels = {changes:'Tickets', platform:'Plataforma', settings:'Ajustes'};
+  const activeView = $('.view.active')?.id.replace('view-', '');
+  $('#breadcrumbPage').textContent = labels[activeView] || $('.nav-item.active')?.dataset.label || 'Resumen';
 }
+function selectReservationTab(tab) {
+  const completed = tab === 'completed';
+  $('#activeReservationsPanel').classList.toggle('hidden', completed);
+  $('#completedReservationsPanel').classList.toggle('hidden', !completed);
+  $$('[data-reservation-tab]').forEach(button => {
+    const selected = button.dataset.reservationTab === tab;
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-selected', String(selected));
+  });
+}
+$$('[data-reservation-tab]').forEach(button => button.addEventListener('click', () => selectReservationTab(button.dataset.reservationTab)));
+$('#optionsNav').addEventListener('click', () => openDialog('#optionsDialog'));
+$$('[data-option-view]').forEach(button => button.addEventListener('click', () => {
+  closeDialog('#optionsDialog'); showView(button.dataset.optionView);
+}));
+$('#optionsLogout').addEventListener('click', () => { closeDialog('#optionsDialog'); logout(); });
+$$('[data-dashboard-view]').forEach(button => button.addEventListener('click', () => {
+  const view = button.dataset.dashboardView;
+  showView(view);
+  if (view === 'reservations') {
+    $('#reservationSearch').value = '';
+    $('#reservationStatusFilter').value = 'CONFIRMED';
+    renderReservations();
+  }
+}));
 let platformRows = new Map();
 let platformRequest = 0;
 const subscriptionLabels = {TRIAL:'Prueba', ACTIVE:'Activa', PAUSED:'Pausada', CANCELLED:'Cancelada'};
@@ -480,19 +587,13 @@ async function loadPlatform() {
   $('#platformCompanies').textContent = rows.length;
   $('#platformActive').textContent = rows.filter(row => row.overview?.subscription?.status === 'ACTIVE' && !row.overview.subscription.overdue).length;
   $('#platformRevenue').textContent = money(revenue, 'DOP');
-  $('#platformContent').innerHTML = rows.length ? '<table class="data-table"><thead><tr><th>Rentadora</th><th>Flota activa</th><th>Plan</th><th>Mensualidad</th><th>Estado</th><th>Vigente hasta</th><th></th></tr></thead><tbody>' +
-    rows.map(({company, overview, error}) => {
-      const sub = overview?.subscription;
-      const plan = overview?.plans.find(item => item.code === sub?.planCode);
-      const status = sub ? (sub.overdue ? 'Vencida' : subscriptionLabels[sub.status]) : 'Sin configurar';
-      return '<tr><td><div class="company-identity"><span class="company-logo-thumb" data-logo-company="' +
-        escapeHtml(company.id) + '" data-logo-fallback="' + escapeHtml(company.name.charAt(0).toUpperCase()) + '">' +
-        escapeHtml(company.name.charAt(0).toUpperCase()) + '</span><strong>' + escapeHtml(company.name) +
-        '</strong></div></td><td>' + (overview?.vehicleCount ?? '—') +
-        '</td><td>' + escapeHtml(plan?.name || '—') + '</td><td>' + (sub ? money(sub.monthlyAmount,'DOP') : '—') +
-        '</td><td>' + (error ? 'No disponible' : escapeHtml(status)) + '</td><td>' + (sub ? formatDate(sub.paidThrough + 'T12:00:00') : '—') +
-        '</td><td>' + (error ? '' : '<button class="text-button" type="button" data-subscription="' + escapeHtml(company.id) + '">Gestionar</button>') + '</td></tr>';
-    }).join('') + '</tbody></table>' : '<p class="form-hint table-empty">No hay empresas administradas.</p>';
+  const cutoff = new Date(); cutoff.setDate(cutoff.getDate() + 7);
+  $('#platformDue').textContent = rows.filter(row => {
+    const sub = row.overview?.subscription;
+    return sub?.status === 'ACTIVE' && !sub.overdue && sub.paidThrough <= localDate(cutoff);
+  }).length;
+  renderPlatformRows();
+  loadPlatformChanges(companies, request);
   rows.forEach(async ({company}) => {
     refreshLogoElements(company.id);
     try {
@@ -501,6 +602,122 @@ async function loadPlatform() {
     } catch { /* Keep the company initial when the logo is unavailable. */ }
   });
 }
+function platformRowStatus(row) {
+  const sub = row.overview?.subscription;
+  if (row.error) return 'ERROR';
+  if (!sub) return 'NONE';
+  if (sub.overdue) return 'OVERDUE';
+  const cutoff = new Date(); cutoff.setDate(cutoff.getDate() + 7);
+  if (sub.status === 'ACTIVE' && sub.paidThrough <= localDate(cutoff)) return 'DUE';
+  return sub.status;
+}
+function renderPlatformRows() {
+  const all = [...platformRows.values()];
+  const query = $('#platformSearch').value.trim().toLowerCase(), filter = $('#platformFilter').value;
+  const labels = {...subscriptionLabels, DUE:'Por vencer', OVERDUE:'Vencida', NONE:'Sin configurar', ERROR:'No disponible'};
+  const rows = all.filter(row => {
+    const status = platformRowStatus(row);
+    const plan = row.overview?.plans.find(item => item.code === row.overview?.subscription?.planCode);
+    return (row.company.name + ' ' + (plan?.name || '')).toLowerCase().includes(query) &&
+      (!filter || status === filter || (filter === 'ACTIVE' && status === 'DUE'));
+  });
+  $('#platformContent').innerHTML = rows.length ? '<table class="data-table"><thead><tr><th>Rentadora</th><th>Flota activa</th><th>Plan</th><th>Mensualidad</th><th>Estado</th><th>Vigente hasta</th><th>Último pago</th><th></th></tr></thead><tbody>' +
+    rows.map(row => {
+      const {company, overview, error} = row, sub = overview?.subscription;
+      const plan = overview?.plans.find(item => item.code === sub?.planCode);
+      const status = platformRowStatus(row), last = overview?.payments[0];
+      return '<tr><td><div class="company-identity"><span class="company-logo-thumb" data-logo-company="' +
+        escapeHtml(company.id) + '" data-logo-fallback="' + escapeHtml(company.name.charAt(0).toUpperCase()) + '">' +
+        escapeHtml(company.name.charAt(0).toUpperCase()) + '</span><strong>' + escapeHtml(company.name) +
+        '</strong></div></td><td>' + (overview?.vehicleCount ?? '—') +
+        '</td><td>' + escapeHtml(plan?.name || '—') + '</td><td>' + (sub ? money(sub.monthlyAmount,'DOP') : '—') +
+        '</td><td><span class="platform-status platform-status-' + status + '">' + escapeHtml(labels[status] || status) +
+        '</span></td><td>' + (sub ? formatDate(sub.paidThrough + 'T12:00:00') : '—') +
+        '</td><td>' + (last ? formatDate(last.paidOn + 'T12:00:00') + ' · ' + money(last.amount,'DOP') : '—') +
+        '</td><td>' + (error ? '' : '<button class="text-button" type="button" data-subscription="' + escapeHtml(company.id) + '">Gestionar</button>') + '</td></tr>';
+    }).join('') + '</tbody></table>' : '<p class="form-hint table-empty">No hay rentadoras para mostrar.</p>';
+  $('#platformCount').textContent = rows.length + ' de ' + all.length + ' rentadoras';
+  rows.forEach(row => refreshLogoElements(row.company.id));
+}
+$('#platformSearch').addEventListener('input', renderPlatformRows);
+$('#platformFilter').addEventListener('change', renderPlatformRows);
+const changeLabels = {REQUESTED:'Recibido', IN_REVIEW:'En revisión', QUOTED:'Cotizado', APPROVED:'Aprobado', DECLINED:'Rechazado', COMPLETED:'Completado'};
+const ticketCategories = {BUG:'Error', SUGGESTION:'Mejora', FEATURE:'Nueva función'};
+let changesVersion = 0;
+function changeCard(item, companyName = '') {
+  const events = item.events.map(event => '<li>' + escapeHtml(changeLabels[event.status] || event.status) + ' · ' +
+    formatDateTime(event.createdAt) + (event.note ? ' · ' + escapeHtml(event.note) : '') + '</li>').join('');
+  const quote = item.quoteAmount != null ? '<p><strong>Cotización ' + money(item.quoteAmount,'DOP') + '</strong></p>' : '';
+  return '<article class="change-card"><div class="change-heading"><strong>' + escapeHtml(item.title) +
+    '</strong><span class="platform-status">' + escapeHtml(changeLabels[item.status] || item.status) + '</span></div>' +
+    '<p class="form-hint">' + escapeHtml(ticketCategories[item.category] || 'Mejora') + '</p>' +
+    (companyName ? '<p class="form-hint">' + escapeHtml(companyName) + '</p>' : '') +
+    '<p>' + escapeHtml(item.description) + '</p>' + quote +
+    (item.quoteNotes ? '<p>' + escapeHtml(item.quoteNotes) + '</p>' : '') +
+    '<details><summary>Historial</summary><ul>' + events + '</ul></details>' +
+    (!companyName && item.status === 'QUOTED' ? '<div class="media-actions"><button type="button" class="button button-primary" data-change-decision="' + item.id +
+      '" data-approved="true">Aprobar</button><button type="button" class="button button-quiet" data-change-decision="' + item.id +
+      '" data-approved="false">Rechazar</button></div>' : '') + '</article>';
+}
+async function loadChanges() {
+  const version = ++changesVersion, companyId = state.companyId;
+  $('#changeContent').textContent = 'Cargando solicitudes…';
+  try {
+    const items = await api('/api/v1/companies/' + companyId + '/change-requests', {company:false});
+    if (version !== changesVersion || companyId !== state.companyId) return;
+    $('#changeContent').innerHTML = items.length ? items.map(item => changeCard(item)).join('') : '<p class="form-hint">Todavía no hay solicitudes.</p>';
+  } catch (error) {
+    if (version === changesVersion) $('#changeContent').textContent = error.message;
+  }
+}
+async function loadPlatformChanges(companies, request) {
+  $('#platformChanges').textContent = 'Consultando solicitudes…';
+  const results = await Promise.allSettled(companies.map(async company => ({
+    company, items:await api('/api/v1/companies/' + company.id + '/change-requests', {company:false})
+  })));
+  if (request !== platformRequest) return;
+  const cards = results.flatMap(result => result.status === 'fulfilled' ?
+    result.value.items.map(item => changeCard(item, result.value.company.name)) : []);
+  const failed = results.some(result => result.status === 'rejected');
+  $('#platformChanges').innerHTML = (cards.join('') || '<p class="form-hint">Sin solicitudes disponibles.</p>') +
+    (failed ? '<p class="form-hint">No se pudieron consultar algunas empresas.</p>' : '');
+}
+$('#newChange').addEventListener('click', () => {
+  $('#changeForm').reset(); setFormError('#changeError'); openDialog('#changeDialog');
+});
+$('#changeForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget, button = form.querySelector('[type="submit"]');
+  button.disabled = true; setFormError('#changeError');
+  try {
+    await api('/api/v1/companies/' + state.companyId + '/change-requests', {method:'POST', company:false, body:{
+      category:form.elements.category.value, title:form.elements.title.value.trim(), description:form.elements.description.value.trim()
+    }});
+    closeDialog('#changeDialog'); showToast('Ticket enviado.'); await loadChanges();
+  } catch (error) { setFormError('#changeError', error.message); }
+  finally { button.disabled = false; }
+});
+$('#changeContent').addEventListener('click', event => {
+  const button = event.target.closest('[data-change-decision]');
+  if (!button) return;
+  const form = $('#decisionForm'); form.reset();
+  form.dataset.id = button.dataset.changeDecision; form.dataset.approved = button.dataset.approved;
+  $('#decisionTitle').textContent = button.dataset.approved === 'true' ? 'Aprobar cotización' : 'Rechazar cotización';
+  $('#decisionSummary').textContent = 'Confirma tu decisión sobre las condiciones mostradas en la solicitud.';
+  setFormError('#decisionError'); openDialog('#decisionDialog');
+});
+$('#decisionForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget, button = form.querySelector('[type="submit"]');
+  button.disabled = true; setFormError('#decisionError');
+  try {
+    await api('/api/v1/companies/' + state.companyId + '/change-requests/' + form.dataset.id + '/decision', {
+      method:'POST', company:false, body:{approved:form.dataset.approved === 'true', note:form.elements.note.value.trim() || null}
+    });
+    closeDialog('#decisionDialog'); showToast('Decisión guardada.'); await loadChanges();
+  } catch (error) { setFormError('#decisionError', error.message); }
+  finally { button.disabled = false; }
+});
 function openSubscription(id) {
   const row = platformRows.get(id);
   if (!row?.overview) return;
@@ -519,10 +736,8 @@ function openSubscription(id) {
   form.elements.paidThrough.value = sub?.paidThrough || localDate(next);
   payment.elements.amount.value = sub?.monthlyAmount || '';
   payment.elements.paidOn.value = localDate(new Date());
-  const covered = new Date((sub?.paidThrough || localDate(new Date())) + 'T12:00:00');
-  if (covered < new Date()) covered.setTime(Date.now());
-  covered.setMonth(covered.getMonth() + 1);
-  payment.elements.coversThrough.value = localDate(covered);
+  payment.dataset.paidThrough = sub?.paidThrough || '';
+  suggestSubscriptionCoverage(payment);
   $('#subscriptionPayments').classList.toggle('hidden', !sub);
   payment.classList.toggle('hidden', !sub || ['PAUSED','CANCELLED'].includes(sub.status));
   $('#subscriptionHistory').innerHTML = overview.payments.length ? overview.payments.map(item =>
@@ -533,6 +748,15 @@ function openSubscription(id) {
   setFormError('#subscriptionError'); setFormError('#subscriptionPaymentError');
   openDialog('#subscriptionDialog');
 }
+function suggestSubscriptionCoverage(form) {
+  const paidOn = form.elements.paidOn.value;
+  if (!paidOn) return;
+  const base = form.dataset.paidThrough > paidOn ? form.dataset.paidThrough : paidOn;
+  const [year, month, day] = base.split('-').map(Number);
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  form.elements.coversThrough.value = localDate(new Date(year, month, Math.min(day, lastDay), 12));
+}
+$('#subscriptionPaymentForm').elements.paidOn.addEventListener('change', event => suggestSubscriptionCoverage(event.target.form));
 $('#platformContent').addEventListener('click', event => {
   const button = event.target.closest('[data-subscription]');
   if (button) openSubscription(button.dataset.subscription);
@@ -624,6 +848,37 @@ function populateReservationCustomers(customers, selectedId = '') {
 }
 $('#createReservationCustomer').addEventListener('click', () => openCustomer());
 
+let handoverFiles = [];
+function renderHandoverSelection() {
+  $('#handoverSelected').innerHTML = handoverFiles.map((file, index) =>
+    '<div class="media-row"><span>' + escapeHtml(file.name) + '</span><button type="button" class="text-button" data-remove-selection="' + index + '">Quitar</button></div>').join('');
+}
+function updateHandoverEvidence() {
+  const returning = $('#handoverForm').dataset.kind === 'return';
+  $('#handoverEvidenceFields').classList.toggle('hidden', returning && !$('#returnDifference').checked);
+}
+$('#returnDifference').addEventListener('change', () => {
+  if (!$('#returnDifference').checked) { handoverFiles = []; renderHandoverSelection(); }
+  updateHandoverEvidence();
+});
+[['#handoverChoose','#handoverFiles'],['#handoverCamera','#handoverPhoto'],['#handoverVideo','#handoverVideoFile']].forEach(([button, input]) => {
+  $(button).addEventListener('click', () => $(input).click());
+  $(input).addEventListener('change', event => {
+    const files = [...event.target.files];
+    event.target.value = '';
+    if (files.some(file => file.size > 25 * 1024 * 1024)) {
+      setFormError('#handoverError', 'Cada archivo debe pesar hasta 25 MB.'); return;
+    }
+    setFormError('#handoverError');
+    handoverFiles.push(...files);
+    renderHandoverSelection();
+  });
+});
+$('#handoverSelected').addEventListener('click', event => {
+  const remove = event.target.closest('[data-remove-selection]');
+  if (remove) { handoverFiles.splice(Number(remove.dataset.removeSelection), 1); renderHandoverSelection(); }
+});
+
 function openHandover(id, kind) {
   const reservation = state.reservations.find(item => item.id === id);
   if (!reservation) return;
@@ -632,7 +887,16 @@ function openHandover(id, kind) {
   form.reset();
   form.dataset.id = id;
   form.dataset.kind = kind;
+  delete form.dataset.savedId;
+  $$('input, textarea, button', form).forEach(element => { element.disabled = false; });
+  handoverFiles = [];
+  renderHandoverSelection();
+  $('#returnDifference').checked = false;
   const returning = kind === 'return';
+  $('#returnDifferenceLabel').classList.toggle('hidden', !returning);
+  $('#handoverEvidenceTitle').textContent = returning ? 'Evidencia de daños o diferencias' : 'Fotos de entrega';
+  $('#handoverEvidenceHint').textContent = returning ? 'Añade fotos o videos de las diferencias encontradas.' : 'Selecciona fotos o videos antes de registrar la entrega. Hasta 25 MB por archivo.';
+  updateHandoverEvidence();
   $('#handoverTitle').textContent = returning ? 'Devolver vehículo' : 'Entregar vehículo';
   $('#handoverSubmit').textContent = returning ? 'Registrar devolución' : 'Registrar entrega';
   $('#handoverDescription').textContent = (vehicle ? vehicle.brand + ' ' + vehicle.model + ' · ' + vehicle.licensePlate : 'Vehículo') +
@@ -643,6 +907,15 @@ function openHandover(id, kind) {
   setFormError('#handoverError');
   openDialog('#handoverDialog');
 }
+
+let mediaViewVersion = 0;
+const mediaPreviewUrls = new Map();
+function clearMediaPreviews() {
+  mediaViewVersion++;
+  mediaPreviewUrls.forEach(url => URL.revokeObjectURL(url));
+  mediaPreviewUrls.clear();
+}
+$('#handoverHistoryDialog').addEventListener('close', clearMediaPreviews);
 
 function openHandoverHistory(id) {
   const reservation = state.reservations.find(item => item.id === id);
@@ -657,7 +930,119 @@ function openHandoverHistory(id) {
     reservation.pickupFuelPercent, reservation.pickupNotes) +
     entry('Devolución', reservation.returnedAt, reservation.returnMileage, reservation.returnFuelPercent, reservation.returnNotes);
   openDialog('#handoverHistoryDialog');
+  loadHandoverMedia(reservation);
 }
+
+function mediaSection(kind, items) {
+  const title = kind === 'PICKUP' ? 'Fotos y videos de entrega' : 'Evidencia de daños o diferencias en devolución';
+  const rows = items.filter(item => item.kind === kind).map(item =>
+    '<div class="media-row"><span>' + escapeHtml(item.fileName) + ' · ' +
+    (item.fileSize / 1048576).toFixed(1) + ' MB</span><div>' +
+    '<button type="button" class="text-button" data-media-view="' + item.id + '">Ver</button>' +
+    (['OWNER','ADMIN'].includes(state.role) ? '<button type="button" class="text-button" data-media-delete="' + item.id + '">Eliminar</button>' : '') +
+    '</div><div class="media-preview" id="media-' + item.id + '"></div></div>').join('');
+  return '<section class="handover-entry media-section"><h3>' + title + '</h3>' +
+    (rows || '<p class="form-hint">Todavía no hay archivos.</p>') +
+    '<div class="media-actions"><button type="button" class="button button-quiet" data-media-pick="' + kind + '">Elegir archivos</button>' +
+    '<button type="button" class="button button-quiet" data-media-camera="' + kind + '">Tomar foto</button>' +
+    '<button type="button" class="button button-quiet" data-media-video="' + kind + '">Grabar video</button></div>' +
+    '<input class="hidden" type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" data-media-input="' + kind + '">' +
+    '<input class="hidden" type="file" accept="image/*" capture="environment" data-media-photo-input="' + kind + '">' +
+    '<input class="hidden" type="file" accept="video/*" capture="environment" data-media-video-input="' + kind + '">' +
+    '</section>';
+}
+
+async function loadHandoverMedia(reservation) {
+  clearMediaPreviews();
+  const version = mediaViewVersion, container = $('#handoverMedia');
+  container.dataset.reservation = reservation.id;
+  container.innerHTML = '<p class="form-hint">Cargando archivos…</p>';
+  try {
+    const items = await api('/api/v1/reservations/' + reservation.id + '/media');
+    if (version !== mediaViewVersion) return;
+    container.innerHTML = mediaSection('PICKUP', items) +
+      (reservation.returnedAt ? (items.some(item => item.kind === 'RETURN') ? mediaSection('RETURN', items) :
+        '<button type="button" class="button button-quiet" data-show-return-evidence>Agregar evidencia de daños o diferencias</button>') : '') +
+      '<p class="form-hint">JPG, PNG, WebP, MP4, MOV o WebM. Hasta 25 MB por archivo.</p>';
+  } catch (error) {
+    if (version === mediaViewVersion) container.textContent = error.message;
+  }
+}
+
+$('#handoverMedia').addEventListener('click', async event => {
+  const container = $('#handoverMedia'), reservationId = container.dataset.reservation;
+  const returnEvidence = event.target.closest('[data-show-return-evidence]');
+  if (returnEvidence) {
+    if (confirm('¿Se detectaron daños o diferencias respecto a la entrega?')) {
+      returnEvidence.outerHTML = mediaSection('RETURN', []);
+    }
+    return;
+  }
+  const pick = event.target.closest('[data-media-pick], [data-media-camera], [data-media-video]');
+  if (pick) {
+    const key = pick.dataset.mediaPick ? 'media-input' : pick.dataset.mediaCamera ? 'media-photo-input' : 'media-video-input';
+    const kind = pick.dataset.mediaPick || pick.dataset.mediaCamera || pick.dataset.mediaVideo;
+    container.querySelector('[data-' + key + '="' + kind + '"]').click();
+    return;
+  }
+  const remove = event.target.closest('[data-media-delete]');
+  if (remove) {
+    if (!confirm('¿Eliminar este archivo del historial?')) return;
+    try {
+      await api('/api/v1/reservations/' + reservationId + '/media/' + remove.dataset.mediaDelete, {method:'DELETE'});
+      showToast('Archivo eliminado.');
+      renderReservations();
+      const reservation = state.reservations.find(item => item.id === reservationId);
+      if (reservation && container.dataset.reservation === reservationId) await loadHandoverMedia(reservation);
+    } catch (error) { showToast(error.message); }
+    return;
+  }
+  const view = event.target.closest('[data-media-view]');
+  if (!view) return;
+  const id = view.dataset.mediaView, target = $('#media-' + id), version = mediaViewVersion;
+  if (mediaPreviewUrls.has(id)) { target.replaceChildren(); URL.revokeObjectURL(mediaPreviewUrls.get(id)); mediaPreviewUrls.delete(id); return; }
+  view.disabled = true;
+  try {
+    const response = await fetch('/api/v1/reservations/' + reservationId + '/media/' + id, {
+      headers:{Authorization:'Bearer ' + state.token, 'X-Company-Id':state.companyId}
+    });
+    if (!response.ok) throw new Error('No se pudo abrir el archivo.');
+    const blob = await response.blob();
+    if (version !== mediaViewVersion) return;
+    const url = URL.createObjectURL(blob);
+    mediaPreviewUrls.set(id, url);
+    const element = document.createElement(blob.type.startsWith('video/') ? 'video' : 'img');
+    element.src = url;
+    if (element.tagName === 'VIDEO') element.controls = true;
+    else element.alt = 'Evidencia del vehículo';
+    target.replaceChildren(element);
+  } catch (error) { showToast(error.message); }
+  finally { view.disabled = false; }
+});
+
+$('#handoverMedia').addEventListener('change', async event => {
+  const input = event.target, kind = input.dataset.mediaInput || input.dataset.mediaPhotoInput || input.dataset.mediaVideoInput;
+  if (!kind || !input.files.length) return;
+  const container = $('#handoverMedia'), reservationId = container.dataset.reservation;
+  const files = [...input.files];
+  $$('button, input', container).forEach(element => { element.disabled = true; });
+  let saved = 0;
+  try {
+    for (const file of files) {
+      if (file.size > 25 * 1024 * 1024) throw new Error('Cada archivo debe pesar hasta 25 MB.');
+      const body = new FormData();
+      body.append('file', file);
+      await api('/api/v1/reservations/' + reservationId + '/media?kind=' + kind, {method:'POST', body});
+      saved++;
+    }
+    showToast(saved + ' archivo(s) guardado(s).');
+  } catch (error) { showToast((saved ? saved + ' guardado(s). ' : '') + error.message); }
+  finally {
+    if (saved) renderReservations();
+    const reservation = state.reservations.find(item => item.id === reservationId);
+    if (reservation && container.dataset.reservation === reservationId && $('#handoverHistoryDialog').open) await loadHandoverMedia(reservation);
+  }
+});
 
 const paymentLabels = {PAYMENT:'Pago', BOOKING_DEPOSIT:'Abono de reserva', PAYMENT_REFUND:'Reembolso',
   DEPOSIT:'Depósito de garantía', DEPOSIT_REFUND:'Devolución de garantía'};
@@ -812,17 +1197,40 @@ $('#handoverForm').addEventListener('submit', async event => {
   const form = event.currentTarget, button = form.querySelector('[type="submit"]');
   const kind = form.dataset.kind;
   button.disabled = true;
+  $$('#handoverEvidence button, #handoverEvidence input').forEach(element => { element.disabled = true; });
   setFormError('#handoverError');
   try {
-    await api('/api/v1/reservations/' + form.dataset.id + '/' + kind, {method:'POST', body:{
-      mileage: Number(form.elements.mileage.value), fuelPercent: Number(form.elements.fuelPercent.value),
-      notes: form.elements.notes.value.trim() || null
-    }});
+    if (!form.dataset.savedId) {
+      const updated = await api('/api/v1/reservations/' + form.dataset.id + '/' + kind, {method:'POST', body:{
+        mileage: Number(form.elements.mileage.value), fuelPercent: Number(form.elements.fuelPercent.value),
+        notes: form.elements.notes.value.trim() || null
+      }});
+      form.dataset.savedId = updated.id;
+      $$('[name="mileage"], [name="fuelPercent"], [name="notes"], #returnDifference', form).forEach(field => { field.disabled = true; });
+    }
+    while (handoverFiles.length) {
+      button.textContent = 'Guardando archivos…';
+      const body = new FormData();
+      body.append('file', handoverFiles[0]);
+      await api('/api/v1/reservations/' + form.dataset.savedId + '/media?kind=' + (kind === 'return' ? 'RETURN' : 'PICKUP'), {method:'POST', body});
+      handoverFiles.shift();
+      renderHandoverSelection();
+    }
+    const savedId = form.dataset.savedId;
     closeDialog('#handoverDialog');
     showToast(kind === 'return' ? 'Devolución registrada.' : 'Entrega registrada.');
     await loadWorkspace();
-  } catch (error) { setFormError('#handoverError', error.message); }
-  finally { button.disabled = false; }
+    if (state.reservations.some(item => item.id === savedId)) openHandoverHistory(savedId);
+  } catch (error) {
+    if (form.dataset.savedId) {
+      button.textContent = 'Reintentar archivos';
+      setFormError('#handoverError', 'La operación ya se registró. Quedan archivos por guardar. ' + error.message);
+      await loadWorkspace();
+    } else setFormError('#handoverError', error.message);
+  } finally {
+    button.disabled = false;
+    $$('#handoverEvidence button, #handoverEvidence input').forEach(element => { element.disabled = !!form.dataset.savedId && element.id === 'returnDifference'; });
+  }
 });
 
 $('#authSwitch').addEventListener('click',()=>setAuthMode(state.authMode==='login'?'register':'login'));
@@ -841,7 +1249,7 @@ $('#registerForm').addEventListener('submit',async event=>{
   finally { button.disabled=false; button.innerHTML='Crear cuenta <span aria-hidden="true">→</span>'; }
 });
 
-$$('.nav-item').forEach(button=>button.addEventListener('click',()=>showView(button.dataset.view)));
+$$('.nav-item[data-view]').forEach(button=>button.addEventListener('click',()=>showView(button.dataset.view)));
 $$('[data-view-link]').forEach(button=>button.addEventListener('click',()=>showView(button.dataset.viewLink)));
 document.body.addEventListener('click',async event=>{
   const receipt=event.target.closest('[data-receipt]'); if(receipt){printReceipt(receipt.dataset.receipt);return;}
@@ -856,6 +1264,13 @@ document.body.addEventListener('click',async event=>{
   const deactivateVehicle=event.target.closest('[data-deactivate-vehicle]'); if(deactivateVehicle){if(confirm('¿Desactivar este vehículo? No aparecerá como disponible para nuevas reservas.')) try{await api(`/api/v1/vehicles/${deactivateVehicle.dataset.deactivateVehicle}`,{method:'DELETE'});showToast('Vehículo desactivado.');await loadWorkspace();}catch(error){showToast(error.message,true);}return;}
   const deactivateCustomer=event.target.closest('[data-deactivate-customer]'); if(deactivateCustomer){if(confirm('¿Desactivar este cliente? Su historial se conservará.')) try{await api(`/api/v1/customers/${deactivateCustomer.dataset.deactivateCustomer}`,{method:'DELETE'});showToast('Cliente desactivado.');await loadWorkspace();}catch(error){showToast(error.message,true);}return;}
   const cancelReservation=event.target.closest('[data-cancel-reservation]'); if(cancelReservation){if(confirm('¿Cancelar esta reserva? El horario del vehículo quedará disponible.')) try{await api(`/api/v1/reservations/${cancelReservation.dataset.cancelReservation}/cancel`,{method:'POST'});showToast('Reserva cancelada.');await loadWorkspace();}catch(error){showToast(error.message,true);} }
+  const removeReservation = event.target.closest('[data-remove-reservation]');
+  if (removeReservation && confirm('¿Eliminar esta reserva de la lista? Sus pagos y evidencias se conservarán y podrás restaurarla.')) {
+    try {
+      await api('/api/v1/reservations/' + removeReservation.dataset.removeReservation, {method:'DELETE'});
+      showToast('Reserva eliminada de la lista.'); await loadWorkspace();
+    } catch (error) { showToast(error.message, true); }
+  }
 });
 
 $('#vehicleForm').addEventListener('submit',async event=>{
@@ -898,8 +1313,9 @@ $('#customerSearch').addEventListener('input',renderCustomers);
 $('#reservationSearch').addEventListener('input',renderReservations);
 $('#reservationStatusFilter').addEventListener('change',renderReservations);
 $('#completedSearch').addEventListener('input',renderReservations);
-$('#companySelect').addEventListener('change',async event=>{state.companyId=event.target.value;sessionStorage.setItem('rental.company',state.companyId);populateCompanies();await loadWorkspace();if($('#view-reports').classList.contains('active')) loadReport();});
+$('#companySelect').addEventListener('change',async event=>{state.companyId=event.target.value;sessionStorage.setItem('rental.company',state.companyId);populateCompanies();await loadWorkspace();if($('#view-reports').classList.contains('active')) loadReport();if($('#view-changes').classList.contains('active')) loadChanges();});
 $('#logoutButton').addEventListener('click',()=>logout());
+$('#mobileLogout').addEventListener('click',()=>logout());
 
 async function initialize() {
   setAuthMode('login');

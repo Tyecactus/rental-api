@@ -53,15 +53,13 @@
         <button class="nav-item active" data-view="home" data-label="Resumen"><span class="nav-icon">⌂</span><span class="nav-label">Resumen</span></button>
         <button class="nav-item" data-view="vehicles" data-label="Vehículos"><span class="nav-icon">▣</span><span class="nav-label">Vehículos</span><span class="nav-count" id="vehicleNavCount">0</span></button>
         <button class="nav-item" data-view="customers" data-label="Clientes"><span class="nav-icon">♙</span><span class="nav-label">Clientes</span><span class="nav-count" id="customerNavCount">0</span></button>
-        <button class="nav-item" data-view="reservations" data-label="Reservas activas"><span class="nav-icon">▦</span><span class="nav-label">Reservas activas</span><span class="nav-count" id="reservationNavCount">0</span></button>
-        <button class="nav-item" data-view="completed" data-label="Reservas completadas"><span class="nav-icon">✓</span><span class="nav-label">Reservas completadas</span><span class="nav-count" id="completedNavCount">0</span></button>
+        <button class="nav-item" data-view="reservations" data-label="Reservas"><span class="nav-icon">▦</span><span class="nav-label">Reservas</span><span class="nav-count" id="reservationNavCount">0</span></button>
         <button class="nav-item" data-view="reports" data-label="Reportes"><span class="nav-icon">▥</span><span class="nav-label">Reportes</span></button>
-        <button class="nav-item platform-only platform-nav hidden" data-view="platform" data-label="Plataforma"><span class="nav-icon">◈</span><span class="nav-label">Plataforma</span></button>
-        <button class="nav-item owner-only settings-nav hidden" data-view="settings" data-label="Ajustes"><span class="nav-icon">⚙</span><span class="nav-label">Ajustes</span></button>
+        <button class="nav-item" id="optionsNav" type="button"><span class="nav-icon">•••</span><span class="nav-label">Opciones</span></button>
       </nav>
       <div class="sidebar-bottom">
         <div class="help-card"><span class="help-icon">✦</span><strong>Tu negocio, en orden</strong><p>Todo lo que necesitas para gestionar tus alquileres.</p></div>
-        <button id="logoutButton" class="profile-button"><span class="avatar" id="userAvatar">U</span><span class="profile-copy"><strong id="userLabel">Usuario</strong><small id="roleLabel">Miembro</small></span><span class="logout-icon" aria-hidden="true">↗</span></button>
+        <button id="logoutButton" class="profile-button" title="Cerrar sesión"><span class="avatar" id="userAvatar">U</span><span class="profile-copy"><strong id="userLabel">Usuario</strong><small id="roleLabel">Miembro</small></span><span class="logout-icon" aria-hidden="true">↗</span></button>
       </div>
     </aside>
 
@@ -76,6 +74,7 @@
           <button class="settings-shortcut platform-only hidden" type="button" id="platformShortcut" aria-label="Plataforma">◈</button>
           <label class="company-label" for="companySelect">EMPRESA</label>
           <select id="companySelect" class="company-select" aria-label="Seleccionar empresa"></select>
+          <button id="mobileLogout" class="mobile-logout" type="button" title="Cerrar sesión" aria-label="Cerrar sesión"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5v16h5M14 8l4 4-4 4M8 12h10"/></svg></button>
         </div>
       </header>
 
@@ -83,9 +82,9 @@
         <section class="view active" id="view-home">
           <div class="page-heading heading-home"><div><span class="eyebrow">PANEL GENERAL</span><h1>Buenos días<span class="heading-period">.</span></h1><p>Este es el resumen de tu operación.</p></div><button class="button button-primary" data-action="new-reservation"><span class="plus">＋</span> Nueva reserva</button></div>
           <div class="stats-grid">
-            <article class="stat-card"><div class="stat-top"><span>Vehículos activos</span><span class="stat-icon icon-teal">▣</span></div><div class="stat-value" id="statVehicles">—</div><div class="stat-foot"><span class="mini-dot dot-teal"></span> Disponibles en tu flota</div></article>
-            <article class="stat-card"><div class="stat-top"><span>Clientes</span><span class="stat-icon icon-blue">♙</span></div><div class="stat-value" id="statCustomers">—</div><div class="stat-foot"><span class="mini-dot dot-blue"></span> Registrados en el sistema</div></article>
-            <article class="stat-card"><div class="stat-top"><span>Reservas confirmadas</span><span class="stat-icon icon-amber">▦</span></div><div class="stat-value" id="statReservations">—</div><div class="stat-foot"><span class="mini-dot dot-amber"></span> Próximas y en curso</div></article>
+            <button type="button" class="stat-card dashboard-link" data-dashboard-view="vehicles"><div class="stat-top"><span>Vehículos activos</span><span class="stat-icon icon-teal">▣</span></div><div class="stat-value" id="statVehicles">—</div><div class="stat-foot"><span class="mini-dot dot-teal"></span> Disponibles en tu flota</div></button>
+            <button type="button" class="stat-card dashboard-link" data-dashboard-view="customers"><div class="stat-top"><span>Clientes</span><span class="stat-icon icon-blue">♙</span></div><div class="stat-value" id="statCustomers">—</div><div class="stat-foot"><span class="mini-dot dot-blue"></span> Registrados en el sistema</div></button>
+            <button type="button" class="stat-card dashboard-link" data-dashboard-view="reservations"><div class="stat-top"><span>Reservas confirmadas</span><span class="stat-icon icon-amber">▦</span></div><div class="stat-value" id="statReservations">—</div><div class="stat-foot"><span class="mini-dot dot-amber"></span> Pendientes de entrega</div></button>
           </div>
           <section class="panel recent-panel"><div class="panel-heading"><div><h2>Reservas recientes</h2><p>Las últimas reservas de tu empresa</p></div><button class="text-button" data-view-link="reservations">Ver todas <span>→</span></button></div><div id="recentReservations" class="table-wrap"></div></section>
           <div class="quick-grid"><button class="quick-card" data-action="new-customer"><span class="quick-icon quick-blue">＋</span><span><strong>Registrar cliente</strong><small>Agrega un nuevo cliente</small></span><span class="quick-arrow">→</span></button><button class="quick-card" data-action="new-vehicle"><span class="quick-icon quick-teal">＋</span><span><strong>Agregar vehículo</strong><small>Amplía tu flota</small></span><span class="quick-arrow">→</span></button></div>
@@ -104,14 +103,19 @@
         </section>
 
         <section class="view" id="view-reservations">
-          <div class="page-heading"><div><span class="eyebrow">PLANIFICACIÓN</span><h1>Reservas activas<span class="heading-period">.</span></h1><p>Reservas confirmadas y alquileres en curso.</p></div><button class="button button-primary" data-action="new-reservation"><span class="plus">＋</span> Nueva reserva</button></div>
-          <div class="toolbar"><div class="search-box"><span>⌕</span><input id="reservationSearch" placeholder="Buscar cliente o vehículo…"></div><select id="reservationStatusFilter" class="filter-select"><option value="">Todos los estados</option><option value="CONFIRMED">Confirmadas</option><option value="IN_PROGRESS">En curso</option></select><button class="text-button" id="showCancelled" type="button">Ver canceladas</button><span class="result-count" id="reservationResultCount"></span></div>
-          <section class="panel list-panel"><div id="reservationsContent" class="table-wrap"></div></section>
-        </section>
-        <section class="view" id="view-completed">
-          <div class="page-heading"><div><span class="eyebrow">HISTORIAL</span><h1>Reservas completadas<span class="heading-period">.</span></h1><p>Alquileres que ya finalizaron.</p></div></div>
-          <div class="toolbar"><div class="search-box"><span>⌕</span><input id="completedSearch" placeholder="Buscar cliente o vehículo…"></div><span class="result-count" id="completedResultCount"></span></div>
-          <section class="panel list-panel"><div id="completedContent" class="table-wrap"></div></section>
+          <div class="page-heading"><div><span class="eyebrow">PLANIFICACIÓN</span><h1>Reservas<span class="heading-period">.</span></h1><p>Consulta las reservas activas y completadas.</p></div><button class="button button-primary" data-action="new-reservation"><span class="plus">＋</span> Nueva reserva</button></div>
+          <div class="reservation-tabs" role="tablist" aria-label="Tipos de reserva">
+            <button type="button" role="tab" aria-selected="true" aria-controls="activeReservationsPanel" data-reservation-tab="active" class="reservation-tab selected">Activas</button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="completedReservationsPanel" data-reservation-tab="completed" class="reservation-tab">Completadas <span id="completedNavCount">0</span></button>
+          </div>
+          <div id="activeReservationsPanel" role="tabpanel">
+            <div class="toolbar"><div class="search-box"><span>⌕</span><input id="reservationSearch" placeholder="Buscar cliente o vehículo…"></div><select id="reservationStatusFilter" class="filter-select"><option value="">Todos los estados</option><option value="CONFIRMED">Confirmadas</option><option value="IN_PROGRESS">En curso</option></select><button class="text-button" id="showCancelled" type="button">Ver canceladas</button><span class="result-count" id="reservationResultCount"></span></div>
+            <section class="panel list-panel"><div id="reservationsContent" class="table-wrap"></div></section>
+          </div>
+          <div id="completedReservationsPanel" role="tabpanel" class="hidden">
+            <div class="toolbar"><div class="search-box"><span>⌕</span><input id="completedSearch" placeholder="Buscar cliente o vehículo…"></div><button class="text-button manager-only hidden" id="showArchived" type="button">Ver eliminadas</button><span class="result-count" id="completedResultCount"></span></div>
+            <section class="panel list-panel"><div id="completedContent" class="table-wrap"></div></section>
+          </div>
         </section>
         <section class="view" id="view-reports">
           <div class="page-heading"><div><span class="eyebrow">OPERACIÓN</span><h1>Reportes<span class="heading-period">.</span></h1><p>Consulta reservas y movimientos por periodo.</p></div></div>
@@ -160,20 +164,44 @@
             </form>
           </section>
         </section>
+        <section class="view" id="view-changes">
+          <div class="page-heading"><div><span class="eyebrow">SOPORTE Y MEJORAS</span><h1>Tickets<span class="heading-period">.</span></h1><p>Reporta errores, sugiere mejoras o solicita nuevas funciones.</p></div>
+            <button class="button button-primary" id="newChange" type="button">Crear ticket</button></div>
+          <section class="panel list-panel"><div id="changeContent"></div></section>
+        </section>
         <section class="view" id="view-platform">
-          <div class="page-heading"><div><span class="eyebrow">ADMINISTRACIÓN</span><h1>Plataforma<span class="heading-period">.</span></h1><p>Seguimiento de suscripciones de las empresas que administras.</p></div></div>
+          <div class="page-heading"><div><span class="eyebrow">ADMINISTRACIÓN</span><h1>Plataforma Rental<span class="heading-period">.</span></h1><p>Seguimiento de las rentadoras administradas por tu cuenta.</p></div></div>
           <div class="stats-grid">
             <article class="stat-card"><div class="stat-top">Empresas</div><div class="stat-value" id="platformCompanies">—</div></article>
             <article class="stat-card"><div class="stat-top">Suscripciones vigentes</div><div class="stat-value" id="platformActive">—</div></article>
             <article class="stat-card"><div class="stat-top">Cobrado este mes</div><div class="stat-value" id="platformRevenue">—</div></article>
+            <article class="stat-card"><div class="stat-top">Por vencer en 7 días</div><div class="stat-value" id="platformDue">—</div></article>
           </div>
-          <p class="form-hint">Vista piloto de empresas administradas por esta cuenta. Los pagos se anotan manualmente.</p>
-          <section class="panel list-panel"><div class="panel-heading"><div><h2>Rentadoras y planes</h2><p>Los pagos de suscripción se registran por separado de los alquileres.</p></div></div><div id="platformContent" class="table-wrap"></div></section>
+          <section class="panel list-panel"><div class="panel-heading"><div><h2>Rentadoras y planes</h2><p>Consulta vigencias y registra pagos desde la ficha de cada empresa.</p></div></div>
+            <div class="platform-filters"><input id="platformSearch" type="search" placeholder="Buscar rentadora o plan" aria-label="Buscar rentadora o plan">
+              <select id="platformFilter" aria-label="Filtrar por estado"><option value="">Todos los estados</option><option value="ACTIVE">Activas</option><option value="DUE">Por vencer</option><option value="OVERDUE">Vencidas</option><option value="TRIAL">En prueba</option><option value="PAUSED">Pausadas</option><option value="CANCELLED">Canceladas</option><option value="NONE">Sin configurar</option></select></div>
+            <div id="platformContent" class="table-wrap"></div><p class="form-hint" id="platformCount"></p>
+          </section>
+          <section class="panel list-panel"><div class="panel-heading"><div><h2>Tickets</h2><p>Seguimiento de las empresas administradas por esta cuenta.</p></div></div><div id="platformChanges"></div></section>
         </section>
       </div>
     </main>
   </div>
 
+  <dialog id="changeDialog" class="form-dialog"><form id="changeForm" class="dialog-form">
+    <div class="dialog-heading"><div><span class="eyebrow">SOPORTE Y MEJORAS</span><h2>Nuevo ticket</h2></div><button class="dialog-close" type="button" data-close="changeDialog" aria-label="Cerrar">×</button></div>
+    <div id="changeError" class="inline-alert hidden"></div>
+    <label>Tipo de ticket<select name="category" required><option value="BUG">Reportar un error</option><option value="SUGGESTION">Sugerir una mejora</option><option value="FEATURE">Solicitar una función</option></select></label>
+    <label>Título<input name="title" maxlength="120" required placeholder="Ej. Agregar sucursales"></label>
+    <label>Descripción<textarea name="description" maxlength="2000" rows="4" required placeholder="Describe el problema o la idea. Si es un error, indica qué pasó y en qué pantalla."></textarea></label>
+    <div class="dialog-actions"><button class="button button-quiet" type="button" data-close="changeDialog">Cancelar</button><button class="button button-primary" type="submit">Enviar ticket</button></div>
+  </form></dialog>
+  <dialog id="decisionDialog" class="form-dialog"><form id="decisionForm" class="dialog-form">
+    <div class="dialog-heading"><div><span class="eyebrow">COTIZACIÓN</span><h2 id="decisionTitle">Confirmar decisión</h2></div><button class="dialog-close" type="button" data-close="decisionDialog" aria-label="Cerrar">×</button></div>
+    <p id="decisionSummary" class="form-hint"></p><div id="decisionError" class="inline-alert hidden"></div>
+    <label>Comentario opcional<textarea name="note" maxlength="1000" rows="3"></textarea></label>
+    <div class="dialog-actions"><button class="button button-quiet" type="button" data-close="decisionDialog">Cancelar</button><button class="button button-primary" type="submit">Confirmar</button></div>
+  </form></dialog>
   <dialog id="subscriptionDialog" class="form-dialog"><div class="dialog-form">
     <div class="dialog-heading"><div><span class="eyebrow">SUSCRIPCIÓN</span><h2 id="subscriptionTitle">Empresa</h2></div><button class="dialog-close" type="button" data-close="subscriptionDialog" aria-label="Cerrar">×</button></div>
     <form id="subscriptionForm" class="dialog-form payment-form">
@@ -199,7 +227,17 @@
       </form>
     </section>
   </div></dialog>
+  <dialog id="optionsDialog" class="form-dialog"><div class="dialog-form">
+    <div class="dialog-heading"><div><span class="eyebrow">RENTAL</span><h2>Opciones</h2></div><button class="dialog-close" type="button" data-close="optionsDialog" aria-label="Cerrar">×</button></div>
+    <div class="options-list">
+      <button class="button button-quiet manager-only hidden" type="button" data-option-view="changes">Tickets</button>
+      <button class="button button-quiet platform-only hidden" type="button" data-option-view="platform">Plataforma</button>
+      <button class="button button-quiet owner-only hidden" type="button" data-option-view="settings">Ajustes</button>
+      <button class="button button-quiet" type="button" id="optionsLogout">Cerrar sesión</button>
+    </div>
+  </div></dialog>
   <dialog id="cancelledDialog" class="form-dialog"><div class="dialog-form"><div class="dialog-heading"><div><span class="eyebrow">HISTORIAL</span><h2>Reservas canceladas</h2></div><button class="dialog-close" type="button" data-close="cancelledDialog" aria-label="Cerrar">×</button></div><div id="cancelledContent" class="table-wrap"></div></div></dialog>
+  <dialog id="archivedDialog" class="form-dialog"><div class="dialog-form"><div class="dialog-heading"><div><span class="eyebrow">HISTORIAL</span><h2>Reservas eliminadas de la lista</h2></div><button class="dialog-close" type="button" data-close="archivedDialog" aria-label="Cerrar">×</button></div><p class="form-hint">Los pagos y evidencias se conservan.</p><div id="archivedContent"></div></div></dialog>
   <dialog id="vehicleDialog" class="form-dialog"><form id="vehicleForm" class="dialog-form"><div class="dialog-heading"><div><span class="eyebrow">FLOTA</span><h2 id="vehicleDialogTitle">Agregar vehículo</h2></div><button class="dialog-close" type="button" data-close="vehicleDialog" aria-label="Cerrar">×</button></div><div id="vehicleFormError" class="inline-alert hidden"></div><input type="hidden" name="id"><div class="form-grid"><label>Marca<input name="brand" maxlength="80" required placeholder="Toyota"></label><label>Modelo<input name="model" maxlength="100" required placeholder="Corolla"></label><label>Año<input name="year" type="number" min="1886" max="2100" required placeholder="2024"></label><label>Placa<input name="licensePlate" maxlength="20" required placeholder="A123456"></label><label>VIN<input name="vin" minlength="17" maxlength="17" required placeholder="17 caracteres"></label><label>Color<input name="color" maxlength="50" placeholder="Blanco"></label><label>Millaje<input name="mileage" type="number" min="0" step="0.01" required value="0"></label><label>Unidad de millaje<select name="mileageUnit"><option value="KM">Kilómetros</option><option value="MILES">Millas</option></select></label><label>Transmisión<select name="transmission"><option value="AUTOMATIC">Automática</option><option value="MANUAL">Manual</option></select></label><label>Combustible<select name="fuelType"><option value="GASOLINE">Gasolina</option><option value="DIESEL">Diésel</option><option value="HYBRID">Híbrido</option><option value="ELECTRIC">Eléctrico</option><option value="PLUG_IN_HYBRID">Híbrido enchufable</option></select></label><label>Tarifa diaria<input name="dailyRate" type="number" min="0.01" step="0.01" required placeholder="0.00"></label><label>Moneda<select name="currency"><option value="USD">USD</option><option value="DOP">DOP</option><option value="EUR">EUR</option></select></label></div><div class="dialog-actions"><button class="button button-quiet" type="button" data-close="vehicleDialog">Cancelar</button><button class="button button-primary" type="submit">Guardar vehículo</button></div></form></dialog>
 
   <dialog id="customerDialog" class="form-dialog"><form id="customerForm" class="dialog-form"><div class="dialog-heading"><div><span class="eyebrow">CLIENTES</span><h2 id="customerDialogTitle">Registrar cliente</h2></div><button class="dialog-close" type="button" data-close="customerDialog" aria-label="Cerrar">×</button></div><div id="customerFormError" class="inline-alert hidden"></div><input type="hidden" name="id"><div class="form-grid"><label class="field-wide">Nombre completo<input name="fullName" maxlength="150" required placeholder="Nombre y apellido"></label><label>Correo electrónico<input name="email" type="email" maxlength="255" placeholder="cliente@correo.com"></label><label>Teléfono<input name="phone" maxlength="30" placeholder="+1 809 000 0000"></label><label>Número de licencia<input name="driverLicenseNumber" maxlength="60" placeholder="Número de licencia"></label><label>País de licencia<input name="driverLicenseCountry" maxlength="2" placeholder="DO"></label><label>Vencimiento de licencia<input name="driverLicenseExpiresOn" type="date"></label></div><div class="dialog-actions"><button class="button button-quiet" type="button" data-close="customerDialog">Cancelar</button><button class="button button-primary" type="submit">Guardar cliente</button></div></form></dialog>
@@ -223,11 +261,27 @@
     <div class="dialog-heading"><div><span class="eyebrow">OPERACIÓN</span><h2 id="handoverTitle">Entregar vehículo</h2></div><button class="dialog-close" type="button" data-close="handoverDialog" aria-label="Cerrar">×</button></div>
     <p class="form-hint" id="handoverDescription"></p><div id="handoverError" class="inline-alert hidden"></div>
     <div class="form-grid"><label>Kilometraje o millaje<input name="mileage" type="number" min="0" step="0.01" required></label><label>Combustible (%)<input name="fuelPercent" type="number" min="0" max="100" step="1" required></label><label class="field-wide">Observaciones<textarea name="notes" maxlength="1000" rows="3" placeholder="Estado exterior, interior u otras notas"></textarea></label></div>
+    <section id="handoverEvidence" class="handover-entry">
+      <label id="returnDifferenceLabel" class="hidden"><input type="checkbox" id="returnDifference"> Hay daños o diferencias respecto a la entrega</label>
+      <div id="handoverEvidenceFields">
+        <h3 id="handoverEvidenceTitle">Fotos de entrega</h3>
+        <p class="form-hint" id="handoverEvidenceHint">Selecciona fotos o videos antes de registrar la entrega.</p>
+        <div class="media-actions">
+          <button type="button" class="button button-quiet" id="handoverChoose">Elegir archivos</button>
+          <button type="button" class="button button-quiet" id="handoverCamera">Tomar foto</button>
+          <button type="button" class="button button-quiet" id="handoverVideo">Grabar video</button>
+        </div>
+        <input class="hidden" id="handoverFiles" type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm">
+        <input class="hidden" id="handoverPhoto" type="file" accept="image/*" capture="environment">
+        <input class="hidden" id="handoverVideoFile" type="file" accept="video/*" capture="environment">
+        <div id="handoverSelected"></div>
+      </div>
+    </section>
     <div class="dialog-actions"><button class="button button-quiet" type="button" data-close="handoverDialog">Cancelar</button><button class="button button-primary" type="submit" id="handoverSubmit">Registrar entrega</button></div>
   </form></dialog>
   <dialog id="handoverHistoryDialog" class="form-dialog"><div class="dialog-form">
     <div class="dialog-heading"><div><span class="eyebrow">OPERACIÓN</span><h2>Historial del alquiler</h2></div><button class="dialog-close" type="button" data-close="handoverHistoryDialog" aria-label="Cerrar">×</button></div>
-    <div id="handoverHistory"></div><div class="dialog-actions"><button class="button button-quiet" type="button" data-close="handoverHistoryDialog">Cerrar</button></div>
+    <div id="handoverHistory"></div><div id="handoverMedia"></div><div class="dialog-actions"><button class="button button-quiet" type="button" data-close="handoverHistoryDialog">Cerrar</button></div>
   </div></dialog>
   <dialog id="paymentDialog" class="form-dialog"><div class="dialog-form">
     <div class="dialog-heading"><div><span class="eyebrow">COBROS</span><h2>Pagos de la reserva</h2></div><button class="dialog-close" type="button" data-close="paymentDialog" aria-label="Cerrar">×</button></div>

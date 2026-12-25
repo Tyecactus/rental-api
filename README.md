@@ -6,7 +6,7 @@ Backend for the Rental system. Current stack: Spring Boot 4.2.0, Java 25, Maven 
 
 1. Start PostgreSQL and make sure database `rental_db` contains the project schema.
 2. Check `src/main/resources/application.properties` for the local datasource settings.
-3. Apply pending SQL migrations in order. For a new local database with the existing company and vehicle schema, run V2 through V9 from `src/main/resources/db/migration` with `psql -d rental_db -f <migration-file>`. Apply each migration only once.
+3. Apply pending SQL migrations in order. For a new local database with the existing company and vehicle schema, run V2 through V12 from `src/main/resources/db/migration` with `psql -d rental_db -f <migration-file>`. Apply each migration only once.
 4. In a terminal at the project root, run:
 
    ```bash
@@ -174,6 +174,34 @@ Apply `V7__company_appearance.sql` after V6. The company owner can open **Ajuste
 
 ## Platform subscriptions
 
+### Local global dashboard
+
+With PostgreSQL running and the migrations applied, run `python3 scripts/platform_dashboard.py --open` from the project root. This generates and opens a read-only snapshot of all companies in `target/platform-dashboard/index.html`. It includes logos, fleet counts, plans, expiry dates and monthly subscription receipts. Run the command again to refresh the snapshot. The dashboard is local and is not published by the web application.
+
 Apply `V8__platform_subscriptions.sql` after V7. The **Plataforma** panel shows companies managed by the current account, suggested plans, expiry dates and manually recorded subscription payments. It does not collect money. See [the pilot launch plan](docs/launch-2027.md) for pricing assumptions and remaining work before a paid launch.
 
 Apply `V9__company_logo.sql` after V8. In **Ajustes**, the company owner can select a photo or file, or use the device camera where supported, preview it and save or remove the logo. The logo appears in the company workspace and the platform panel. Images are resized to a maximum of 512 pixels per side. The interface also offers a personal light, dark or system theme, saved in the current browser.
+
+## Handover media
+
+Apply `V10__reservation_media.sql` after V9. After recording pickup or return, open **Ver entrega y devolución** in the reservation history to add photos or videos for that operation. The history also opens automatically after recording an operation. Files can be selected from the device or captured with a supported camera. JPG, PNG, WebP, MP4, MOV and WebM are supported up to 25 MB per file. Playback depends on the device's supported codecs.
+
+The pilot stores file contents in PostgreSQL. Include them in database backups and monitor database growth. For larger deployments, plan separate object storage for media.
+
+## Tickets
+
+Después de aplicar V11 y V12, la sección **Tickets** permite reportar errores, sugerir mejoras y solicitar funciones. También permite consultar cotizaciones y registrar decisiones. **Plataforma** muestra los tickets de las empresas administradas por la cuenta. Los eventos quedan en el historial.
+
+En esta etapa el operador local registra las condiciones y el importe de una cotización desde la raíz del proyecto. El ID completo aparece en el tablero global local generado con `python3 scripts/platform_dashboard.py --open`.
+
+```bash
+python3 scripts/manage_change_request.py quote ID --amount 1500 --note "Alcance y condiciones"
+python3 scripts/manage_change_request.py review ID --note "Error recibido para revisión"
+python3 scripts/manage_change_request.py complete ID --note "Resultado del cambio"
+```
+
+Un ticket debe estar en revisión o aprobado antes de marcarlo como completado. Las operaciones del operador se realizan localmente por ahora.
+
+## Reservas completadas eliminadas de la lista
+
+Aplica `V13__archive_completed_reservations.sql` después de V12. Los propietarios y administradores pueden quitar reservas completadas de la lista y recuperarlas en **Reservas completadas → Ver eliminadas**. Los pagos, evidencias y reportes históricos se conservan.
