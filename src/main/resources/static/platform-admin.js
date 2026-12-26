@@ -139,9 +139,23 @@
     const select = financeForm.elements.companyId;
     const chosen = select.value;
     select.replaceChildren(new Option('Selecciona una rentadora', ''));
-    companies.filter(c => ['ACTIVE', 'TRIAL'].includes(c.subscriptionStatus)).forEach(c => select.add(new Option(c.name, c.id)));
+    companies.forEach(c => select.add(new Option(c.name, c.id)));
     select.value = chosen;
-    financeElement('financeNewPayment').disabled = select.options.length < 2;
+    financeElement('financeNoCompanies').classList.toggle('hidden', companies.length > 0);
+    updateFinanceSelection();
+  }
+
+  function updateFinanceSelection() {
+    const company = (window.__platformOverview?.companies || []).find(c => c.id === financeForm.elements.companyId.value);
+    const ready = company && ['ACTIVE', 'TRIAL'].includes(company.subscriptionStatus);
+    financeElement('financePlanSetup').classList.toggle('hidden', !company || Boolean(ready));
+    financeElement('financeSave').disabled = !ready;
+    const plans = financeElement('financePlanCode');
+    const selected = plans.value;
+    plans.replaceChildren(new Option('Selecciona un plan', ''));
+    (window.__platformPlans || []).forEach(plan => plans.add(new Option(plan.name + ' · ' + moneyDOP(plan.monthlyAmount), plan.code)));
+    plans.value = selected;
+    financeElement('financeConfigurePlan').disabled = !plans.value;
   }
 
   async function loadFinanceLedger() {
@@ -217,9 +231,38 @@
       financeForm.elements.coversThrough.value = financeDateOffset(financeToday(), 30);
       financeForm.elements.coversThrough.min = financeToday();
       financeElement('financeFormError').classList.add('hidden');
+      updateFinanceSelection();
       financeDialog.showModal();
     });
+    financeElement('financePlanCode').addEventListener('change', event => {
+      financeElement('financeConfigurePlan').disabled = !event.target.value;
+    });
+    financeElement('financeConfigurePlan').addEventListener('click', async () => {
+      const companyId = financeForm.elements.companyId.value;
+      const planCode = financeElement('financePlanCode').value;
+      if (!companyId || !planCode) return;
+      const button = financeElement('financeConfigurePlan');
+      const errorBox = financeElement('financeFormError');
+      button.disabled = true;
+      errorBox.classList.add('hidden');
+      try {
+        await apiPlatform('/finance/companies/' + encodeURIComponent(companyId) + '/initial-plan', {
+          method:'PUT', body:JSON.stringify({planCode})
+        });
+        await loadPlatformData();
+        updateFinanceCompanies();
+        const company = (window.__platformOverview?.companies || []).find(c => c.id === companyId);
+        if (company) {
+          financeForm.elements.amount.value = company.monthlyAmount;
+          financeForm.elements.coversThrough.value = financeDateOffset(financeToday(), 30);
+        }
+      } catch (error) {
+        errorBox.textContent = 'No se pudo configurar el plan. ' + error.message;
+        errorBox.classList.remove('hidden');
+      } finally { button.disabled = !financeElement('financePlanCode').value; }
+    });
     financeForm.elements.companyId.addEventListener('change', () => {
+      updateFinanceSelection();
       const company = (window.__platformOverview?.companies || []).find(c => c.id === financeForm.elements.companyId.value);
       if (company) {
         const base = company.paidThrough && company.paidThrough > financeToday() ? company.paidThrough : financeToday();
@@ -548,6 +591,7 @@
       ]);
 
       window.__platformOverview = overview;
+      window.__platformPlans = commercial.plans || [];
       updateFinanceCompanies();
       renderGlobalOverview(overview);
       renderDashboard(overview, commercial);

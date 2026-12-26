@@ -333,3 +333,5 @@ html[data-theme=dark] .logout-icon { color:var(--muted); }
 .finance-form-fields textarea{width:100%;resize:vertical}
 .finance-panel button:disabled,#financeSave:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:600px){.finance-body{padding:16px}.finance-filters label{flex:1 1 40%;min-width:110px}.finance-totals{gap:8px}.finance-totals article{padding:12px}.finance-panel .panel-heading{gap:10px;align-items:flex-start;flex-wrap:wrap}.finance-pagination{justify-content:space-between}}
+.finance-plan-setup{display:grid;gap:10px;border:1px solid var(--line);border-radius:10px;padding:12px}
+.finance-plan-setup .button{justify-self:start}

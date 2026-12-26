@@ -281,6 +281,12 @@
       <p class="form-hint">Registra un pago ya recibido. Este formulario no realiza cobros.</p>
       <div class="form-grid finance-form-fields">
         <label class="field-wide">Rentadora <select name="companyId" required><option value="">Selecciona una rentadora</option></select></label>
+        <div id="financePlanSetup" class="field-wide finance-plan-setup hidden">
+          <p class="form-hint">Esta rentadora necesita un plan disponible antes de registrar el pago. Al configurar el plan quedará en prueba hasta guardar el pago.</p>
+          <label>Plan <select id="financePlanCode"><option value="">Selecciona un plan</option></select></label>
+          <button type="button" class="button button-quiet" id="financeConfigurePlan">Configurar plan</button>
+        </div>
+        <p id="financeNoCompanies" class="form-hint field-wide hidden">Primero registra una rentadora desde Gestión comercial.</p>
         <label>Importe en DOP <input name="amount" type="number" min="0.01" max="9999999999.99" step="0.01" required></label>
         <label>Fecha de pago <input name="paidOn" type="date" required></label>
         <label>Método <select name="method" required><option value="">Selecciona un método</option><option value="CASH">Efectivo</option><option value="CARD">Tarjeta</option><option value="TRANSFER">Transferencia</option><option value="OTHER">Otro</option></select></label>

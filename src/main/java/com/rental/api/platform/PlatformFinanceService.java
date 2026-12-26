@@ -14,6 +14,9 @@ import org.springframework.stereotype.Service;
 
 import com.rental.api.exception.InvalidRequestException;
 import com.rental.api.exception.ResourceNotFoundException;
+import com.rental.api.exception.ResourceConflictException;
+import com.rental.api.subscription.SubscriptionRequest;
+import com.rental.api.subscription.SubscriptionStatus;
 import com.rental.api.payment.PaymentMethod;
 
 @Service
@@ -65,6 +68,21 @@ public class PlatformFinanceService {
                 (rs, row) -> mapPayment(rs), pageArgs.toArray());
         return new Ledger(payments, byMethod, ((Number) totals.get("count")).longValue(),
                 (BigDecimal) totals.get("amount"), from, until, page, size);
+    }
+
+    public SubscriptionRequest preparePlan(UUID companyId, String planCode) {
+        Long companies = jdbc.queryForObject("select count(*) from companies where id=?", Long.class, companyId);
+        if (companies == null || companies == 0) throw new ResourceNotFoundException("Rentadora no encontrada");
+        var statuses = jdbc.query("select status from company_subscriptions where company_id=?",
+                (rs, row) -> rs.getString("status"), companyId);
+        if (!statuses.isEmpty() && List.of("ACTIVE", "TRIAL").contains(statuses.getFirst())) {
+            throw new ResourceConflictException("La rentadora ya tiene una suscripción disponible");
+        }
+        var amounts = jdbc.query("select monthly_amount from platform_plans where code=?",
+                (rs, row) -> rs.getBigDecimal("monthly_amount"), planCode);
+        if (amounts.isEmpty()) throw new InvalidRequestException("Plan no encontrado");
+        return new SubscriptionRequest(planCode, amounts.getFirst(), SubscriptionStatus.TRIAL,
+                LocalDate.now(ZoneId.of("America/Santo_Domingo")));
     }
 
     public Payment get(UUID id) {
