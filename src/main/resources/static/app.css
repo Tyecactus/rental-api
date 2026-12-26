@@ -269,3 +269,12 @@ html[data-theme=dark] .logout-icon { color:var(--muted); }
 .commercial-notice{margin:14px 20px;padding:11px 13px;border:1px solid var(--line);border-radius:9px;background:var(--teal-soft);color:var(--ink);font-size:12px}
 .commercial-empty{margin:14px 20px}
 @media(max-width:760px){.commercial-shortcuts{grid-template-columns:1fr;gap:9px}.commercial-nav button{padding:8px 10px;font-size:12px}.commercial-notice,.commercial-empty{margin:12px 14px}}
+.platform-workspace-header{display:none}
+.platform-workspace .sidebar,.platform-workspace .main-area>.topbar{display:none}
+.platform-workspace .main-area{margin-left:0}
+.platform-workspace .platform-workspace-header{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px max(20px,calc((100vw - 1400px)/2));background:var(--paper);border-bottom:1px solid var(--line)}
+.platform-workspace-brand{display:flex;align-items:center;gap:10px;color:var(--ink)}
+.platform-workspace-brand>div{display:grid;gap:1px}
+.platform-workspace-brand small{color:var(--muted);font-size:11px}
+.platform-workspace .main-area{padding-bottom:0}
+@media(max-width:760px){.platform-workspace .platform-workspace-header{padding:10px 14px}.platform-workspace-header .button{font-size:11px;padding:8px 10px}}

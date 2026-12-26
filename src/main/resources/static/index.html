@@ -65,6 +65,10 @@
     </aside>
 
     <main class="main-area">
+      <header class="platform-workspace-header">
+        <div class="platform-workspace-brand"><span class="brand-mark">R</span><div><strong>Rental</strong><small>Plataforma global</small></div></div>
+        <button class="button button-quiet" id="returnToCompany" type="button">← Espacio de rentadora</button>
+      </header>
       <header class="topbar">
         <div class="breadcrumb"><strong id="breadcrumbPage">Resumen</strong></div>
         <div class="topbar-actions">
@@ -236,6 +240,18 @@
       </div>
     </main>
   </div>
+
+  <dialog id="commercialRequestDialog" class="form-dialog"><form id="commercialRequestForm" class="dialog-form">
+    <div class="dialog-heading"><div><span class="eyebrow">SOLICITUD COMERCIAL</span><h2 id="commercialRequestTitle">Ficha</h2></div><button type="button" class="dialog-close" id="closeCommercialRequest" aria-label="Cerrar">×</button></div>
+    <p class="form-hint" id="commercialRequestContact"></p>
+    <label>Etapa<select name="status"><option value="REQUESTED">Nueva</option><option value="CONTACTED">Contactada</option><option value="AWAITING_PAYMENT">Pendiente de pago</option><option value="PAYMENT_CONFIRMED">Pago confirmado</option><option value="ACTIVE">Activa</option><option value="PAUSED">Pausada</option></select></label>
+    <label>Plan<select name="planCode" id="commercialRequestPlan"><option value="">Por definir</option></select></label>
+    <label>Importe recibido en DOP<input name="amountReceived" type="number" min="0.01" step="0.01"></label>
+    <div class="form-grid"><label>Fecha de pago<input name="paidOn" type="date"></label><label>Vigente hasta<input name="paidThrough" type="date"></label></div>
+    <label>Nota<textarea name="note" maxlength="1000" rows="3"></textarea></label>
+    <p id="commercialRequestError" class="form-hint" role="alert"></p>
+    <div class="dialog-actions"><button type="submit" class="button button-primary" id="saveCommercialRequest">Guardar seguimiento</button></div>
+  </form></dialog>
 
   <dialog id="requestAccessDialog" class="form-dialog"><form id="requestAccessForm" class="dialog-form">
     <div class="dialog-heading"><div><span class="eyebrow">RENTAL COMERCIAL</span><h2>Solicitar acceso</h2></div><button type="button" class="dialog-close" id="closeRequestAccess" aria-label="Cerrar">×</button></div>

@@ -333,6 +333,7 @@ $('#appearanceForm').addEventListener('submit', async event => {
 });
 $('#settingsShortcut').addEventListener('click', () => showView('settings'));
 $('#platformShortcut').addEventListener('click', () => showView('platform'));
+$('#returnToCompany').addEventListener('click', () => showView('home'));
 $('#companyBrand').addEventListener('click', event => { event.preventDefault(); showView('home'); });
 
 function renderAll() {
@@ -600,6 +601,7 @@ function showView(view) {
   if (view === 'settings' && state.role !== 'OWNER') return;
   if (view === 'changes' && !['OWNER','ADMIN'].includes(state.role)) return;
   if (view === 'platform' && !state.companies.some(company => ['OWNER','ADMIN'].includes(company.role))) return;
+  $('#appScreen').classList.toggle('platform-workspace', view === 'platform');
   $$('.view').forEach(item => item.classList.toggle('active',item.id===`view-${view}`));
   $$('.nav-item').forEach(item => item.classList.toggle('active',item.dataset.view===view ||
     (item.id === 'optionsNav' && ['changes','platform','settings'].includes(view))));
@@ -610,8 +612,19 @@ function showView(view) {
   if (view === 'platform') loadPlatform();
   if (view === 'changes') loadChanges();
 }
+
+// Entrada de presentación para seleccionar el espacio inicial.
+// Recibe "platform" o "company" y reutiliza la navegación existente.
+function openWorkspacePresentation(workspace) {
+  if (workspace === 'platform') {
+    showView('platform');
+    if ($('#view-platform').classList.contains('active')) showCommercialSection('summary');
+  } else if (workspace === 'company') {
+    showView('home');
+  }
+}
 function updateBreadcrumb() {
-  const labels = {changes:'Tickets', platform:'Plataforma', settings:'Ajustes'};
+  const labels = {changes:'Tickets', platform:'Gestión comercial', settings:'Ajustes'};
   const activeView = $('.view.active')?.id.replace('view-', '');
   $('#breadcrumbPage').textContent = labels[activeView] || $('.nav-item.active')?.dataset.label || 'Resumen';
 }
@@ -643,6 +656,96 @@ $$('[data-dashboard-view]').forEach(button => button.addEventListener('click', (
 let platformRows = new Map();
 let platformTickets = [];
 let platformRequest = 0;
+const commercialStatusLabels = {
+  REQUESTED:'Nueva', CONTACTED:'Contactada', AWAITING_PAYMENT:'Pendiente de pago',
+  PAYMENT_CONFIRMED:'Pago confirmado', ACTIVE:'Activa', PAUSED:'Pausada'
+};
+let commercialPresentation = {records:null, plans:[], onUpdate:null};
+let selectedCommercialRequest = null;
+
+// Recibe los registros y la operación de guardado desde la integración de la aplicación.
+function setCommercialRequestPresentation(records, {plans = [], onUpdate = null} = {}) {
+  commercialPresentation = {
+    records:Array.isArray(records) ? records.slice() : null,
+    plans:Array.isArray(plans) ? plans.slice() : [],
+    onUpdate:typeof onUpdate === 'function' ? onUpdate : null
+  };
+  renderCommercialRequestPresentation();
+}
+function renderCommercialRequestPresentation() {
+  const {records, plans} = commercialPresentation;
+  const notice = $('#commercialRequestNotice'), rows = $('#commercialRequestRows');
+  if (!records) {
+    notice.textContent = 'La consulta de solicitudes reales aún no está conectada a esta pantalla.';
+    rows.replaceChildren();
+    return;
+  }
+  const query = $('#commercialRequestSearch').value.trim().toLowerCase();
+  const status = $('#commercialRequestFilter').value;
+  const filtered = records.filter(item => (!status || item.status === status) &&
+    [item.companyName, item.contactName, item.phone, item.email].some(value => String(value || '').toLowerCase().includes(query)));
+  notice.textContent = filtered.length + ' de ' + records.length + ' solicitudes';
+  rows.innerHTML = filtered.length ? '<table class="data-table"><thead><tr><th>Rentadora</th><th>Contacto</th><th>Plan</th><th>Etapa</th><th>Vigente hasta</th><th></th></tr></thead><tbody>' +
+    filtered.map(item => {
+      const plan = plans.find(plan => plan.code === item.planCode);
+      return '<tr><td><strong>' + escapeHtml(item.companyName) + '</strong></td><td>' + escapeHtml(item.contactName) +
+        '<br><small>' + escapeHtml(item.phone) + ' · ' + escapeHtml(item.email) + '</small></td><td>' +
+        escapeHtml(plan?.name || item.planCode || 'Por definir') + '</td><td><span class="commercial-chip">' +
+        escapeHtml(commercialStatusLabels[item.status] || item.status) + '</span></td><td>' +
+        (item.paidThrough ? formatDate(item.paidThrough + 'T12:00:00') : '—') +
+        '</td><td><button class="text-button" type="button" data-commercial-request="' + escapeHtml(item.id) + '">Ver ficha</button></td></tr>';
+    }).join('') + '</tbody></table>' : '<p class="form-hint commercial-empty">No hay solicitudes para mostrar.</p>';
+}
+$('#commercialRequestSearch').addEventListener('input', renderCommercialRequestPresentation);
+$('#commercialRequestFilter').addEventListener('change', renderCommercialRequestPresentation);
+$('#commercialRequestRows').addEventListener('click', event => {
+  const button = event.target.closest('[data-commercial-request]');
+  if (!button) return;
+  const item = commercialPresentation.records?.find(row => String(row.id) === button.dataset.commercialRequest);
+  if (!item) return;
+  selectedCommercialRequest = item.id;
+  $('#commercialRequestTitle').textContent = item.companyName;
+  $('#commercialRequestContact').textContent = [item.contactName, item.phone, item.email].filter(Boolean).join(' · ');
+  const form = $('#commercialRequestForm'), plan = $('#commercialRequestPlan');
+  plan.replaceChildren(new Option('Por definir', ''));
+  commercialPresentation.plans.forEach(p => plan.add(new Option(p.name, p.code)));
+  if (item.planCode && ![...plan.options].some(option => option.value === item.planCode)) {
+    plan.add(new Option(item.planCode, item.planCode));
+  }
+  ['status','planCode','amountReceived','paidOn','paidThrough','note'].forEach(key => {
+    form.elements[key].value = item[key] ?? '';
+    form.elements[key].disabled = !commercialPresentation.onUpdate;
+  });
+  $('#saveCommercialRequest').classList.toggle('hidden', !commercialPresentation.onUpdate);
+  $('#commercialRequestError').textContent = '';
+  openDialog('#commercialRequestDialog');
+});
+$('#closeCommercialRequest').addEventListener('click', () => closeDialog('#commercialRequestDialog'));
+$('#commercialRequestForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!commercialPresentation.onUpdate || selectedCommercialRequest == null) return;
+  const data = Object.fromEntries(new FormData(event.currentTarget).entries());
+  const update = {status:data.status, planCode:data.planCode || null,
+    amountReceived:data.amountReceived ? Number(data.amountReceived) : null,
+    paidOn:data.paidOn || null, paidThrough:data.paidThrough || null, note:data.note || null};
+  const button = $('#saveCommercialRequest');
+  button.disabled = true;
+  $('#commercialRequestError').textContent = '';
+  try {
+    const saved = await commercialPresentation.onUpdate(selectedCommercialRequest, update);
+    if (!saved || String(saved.id) !== String(selectedCommercialRequest)) throw new Error('No se recibió la solicitud actualizada.');
+    commercialPresentation.records = commercialPresentation.records.map(row => String(row.id) === String(saved.id) ? saved : row);
+    closeDialog('#commercialRequestDialog');
+    selectedCommercialRequest = null;
+    renderCommercialRequestPresentation();
+    showToast('Seguimiento guardado.');
+  } catch (error) {
+    $('#commercialRequestError').textContent = error.message || 'No se pudo guardar el seguimiento.';
+  } finally {
+    button.disabled = false;
+  }
+});
+renderCommercialRequestPresentation();
 function showCommercialSection(section) {
   $$('[data-commercial-panel]').forEach(panel => panel.classList.toggle('hidden', panel.dataset.commercialPanel !== section));
   $$('.commercial-nav [data-commercial-go]').forEach(button =>
