@@ -1,11 +1,11 @@
 package com.rental.api.auth;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import java.util.List;
-import java.security.MessageDigest;
-import java.nio.charset.StandardCharsets;
 
 import javax.crypto.SecretKey;
 
@@ -50,7 +50,7 @@ public class AuthService {
         UUID userId = UUID.randomUUID();
         UUID companyId = UUID.randomUUID();
         try {
-            jdbc.update("insert into users (id,email,password_hash,full_name) values (?,?,?,?)",
+            jdbc.update("insert into users (id,email,password_hash,full_name,is_platform_admin) values (?,?,?,?,false)",
                     userId, email, passwordEncoder.encode(request.password()), request.fullName().trim());
             jdbc.update("insert into companies (id,name,country) values (?,?,?)",
                     companyId, request.companyName().trim(), request.country().toUpperCase(Locale.ROOT));
@@ -59,21 +59,25 @@ public class AuthService {
         } catch (DuplicateKeyException e) {
             throw new ResourceConflictException("An account with this email already exists");
         }
-        return issue(userId, companyId);
+        return issue(userId, companyId, false);
     }
 
     public TokenResponse login(AuthRequest request) {
         String email = request.email().trim().toLowerCase(Locale.ROOT);
-        var rows = jdbc.query("select id,password_hash from users where lower(email)=?", (rs, row) ->
-                new UserCredential(rs.getObject("id", UUID.class), rs.getString("password_hash")), email);
+        var rows = jdbc.query("select id,password_hash,is_platform_admin from users where lower(email)=?", (rs, row) ->
+                new UserCredential(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("password_hash"),
+                        rs.getBoolean("is_platform_admin")), email);
         if (rows.isEmpty() || !passwordEncoder.matches(request.password(), rows.getFirst().passwordHash())) {
             throw new InvalidCredentialsException();
         }
         UUID userId = rows.getFirst().id();
+        boolean isPlatformAdmin = rows.getFirst().isPlatformAdmin();
         var memberships = jdbc.query("select company_id from company_memberships where user_id=? and status='ACTIVE' order by created_at limit 1",
                 (rs, row) -> rs.getObject("company_id", UUID.class), userId);
         UUID companyId = memberships.isEmpty() ? null : memberships.getFirst();
-        return issue(userId, companyId);
+        return issue(userId, companyId, isPlatformAdmin);
     }
 
     @Transactional
@@ -99,7 +103,7 @@ public class AuthService {
         if (updated != 1) throw new ResourceConflictException("This account has already been activated");
         UUID companyId = jdbc.queryForObject("select company_id from company_memberships where user_id=? "
                 + "and role='OWNER' and status='ACTIVE' order by created_at limit 1", UUID.class, userId);
-        return issue(userId, companyId);
+        return issue(userId, companyId, false);
     }
 
     public List<CompanySummary> companies(UUID userId) {
@@ -108,15 +112,16 @@ public class AuthService {
                 userId);
     }
 
-    private TokenResponse issue(UUID userId, UUID companyId) {
+    private TokenResponse issue(UUID userId, UUID companyId, boolean isPlatformAdmin) {
         Instant now = Instant.now();
         String token = Jwts.builder().subject(userId.toString())
                 .claim("companyId", companyId == null ? null : companyId.toString())
+                .claim("isPlatformAdmin", isPlatformAdmin)
                 .issuedAt(java.util.Date.from(now)).expiration(java.util.Date.from(now.plusSeconds(expirationSeconds)))
                 .signWith(signingKey).compact();
         return new TokenResponse(token, "Bearer", expirationSeconds, userId, companyId);
     }
 
-    private record UserCredential(UUID id, String passwordHash) {}
+    private record UserCredential(UUID id, String passwordHash, boolean isPlatformAdmin) {}
     public record CompanySummary(UUID id, String name, String role) {}
 }

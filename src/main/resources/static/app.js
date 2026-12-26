@@ -643,7 +643,21 @@ $$('[data-dashboard-view]').forEach(button => button.addEventListener('click', (
 let platformRows = new Map();
 let platformTickets = [];
 let platformRequest = 0;
-const subscriptionLabels = {TRIAL:'Prueba', ACTIVE:'Activa', PAUSED:'Pausada', CANCELLED:'Cancelada'};
+function showCommercialSection(section) {
+  $$('[data-commercial-panel]').forEach(panel => panel.classList.toggle('hidden', panel.dataset.commercialPanel !== section));
+  $$('.commercial-nav [data-commercial-go]').forEach(button =>
+    button.setAttribute('aria-pressed', String(button.dataset.commercialGo === section)));
+}
+$$('[data-commercial-go]').forEach(button =>
+  button.addEventListener('click', () => showCommercialSection(button.dataset.commercialGo)));
+function renderCommercialPlans(rows) {
+  const plans = rows.find(row => row.overview?.plans?.length)?.overview.plans || [];
+  $('#commercialPlans').innerHTML = plans.length ? plans.map(plan =>
+    '<article class="commercial-plan"><strong>' + escapeHtml(plan.name) + '</strong><div class="commercial-price">' +
+    money(plan.monthlyAmount, 'DOP') + ' <small>/ mes</small></div><p>Flota sugerida hasta ' +
+    escapeHtml(plan.suggestedVehicles) + ' vehículos</p></article>').join('') :
+    '<p class="form-hint">No hay planes disponibles en esta consulta.</p>';
+}
 async function loadPlatform() {
   const request = ++platformRequest;
   const companies = state.companies.filter(company => ['OWNER','ADMIN'].includes(company.role));
@@ -658,6 +672,7 @@ async function loadPlatform() {
     platformRows.set(row.company.id, row);
   });
   const rows = [...platformRows.values()];
+  renderCommercialPlans(rows);
   const month = localDate(new Date()).slice(0,7);
   const revenue = rows.reduce((sum, row) => sum + (row.overview?.payments || [])
     .filter(payment => payment.paidOn.startsWith(month)).reduce((total, payment) => total + Number(payment.amount), 0), 0);
@@ -766,13 +781,19 @@ let platformTicketsPartial = false;
 function renderPlatformTickets(partial = platformTicketsPartial) {
   platformTicketsPartial = partial;
   const query = $('#platformTicketSearch').value.trim().toLowerCase(), status = $('#platformTicketFilter').value;
+  const category = $('#platformTicketCategory').value;
+  $('#ticketBreakdown').innerHTML = Object.entries(ticketCategories).map(([key, label]) =>
+    '<span class="commercial-chip">' + escapeHtml(label) + ' · ' +
+    platformTickets.filter(({item}) => item.category === key).length + '</span>').join('');
   const rows = platformTickets.filter(({item, company}) =>
-    (!status || item.status === status) && (item.title + ' ' + company.name + ' ' + item.description).toLowerCase().includes(query));
+    (!status || item.status === status) && (!category || item.category === category) &&
+    (item.title + ' ' + company.name + ' ' + item.description).toLowerCase().includes(query));
   $('#platformChanges').innerHTML = (rows.map(({item, company}) => changeCard(item, company.name)).join('') ||
     '<p class="form-hint">No hay tickets para mostrar.</p>') +
     (partial ? '<p class="form-hint">No se pudieron consultar algunas empresas.</p>' : '');
 }
 $('#platformTicketSearch').addEventListener('input', () => renderPlatformTickets());
+$('#platformTicketCategory').addEventListener('change', () => renderPlatformTickets());
 $('#platformTicketFilter').addEventListener('change', () => renderPlatformTickets());
 async function openCompanyOverview(id) {
   const row = platformRows.get(id);
@@ -1443,6 +1464,36 @@ $('#completedSearch').addEventListener('input',renderReservations);
 $('#companySelect').addEventListener('change',async event=>{state.companyId=event.target.value;sessionStorage.setItem('rental.company',state.companyId);populateCompanies();await loadWorkspace();if($('#view-reports').classList.contains('active')) loadReport();if($('#view-changes').classList.contains('active')) loadChanges();});
 $('#logoutButton').addEventListener('click',()=>logout());
 $('#mobileLogout').addEventListener('click',()=>logout());
+
+$('#requestAccessButton').addEventListener('click', () => {
+  $('#requestAccessForm').reset();
+  $('#requestAccessStatus').textContent = '';
+  openDialog('#requestAccessDialog');
+});
+$('#closeRequestAccess').addEventListener('click', () => closeDialog('#requestAccessDialog'));
+$('#requestAccessForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget, data = new FormData(form);
+  const button = form.querySelector('[type="submit"]');
+  const status = $('#requestAccessStatus');
+  const plan = {Inicial:'INICIAL', Crecimiento:'CRECIMIENTO'}[data.get('plan')] || null;
+  button.disabled = true;
+  status.textContent = 'Enviando solicitud…';
+  try {
+    const response = await fetch('/api/v1/commercial-requests', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({companyName:data.get('company'), contactName:data.get('contact'),
+        phone:data.get('phone'), email:data.get('email'), planCode:plan})
+    });
+    if (!response.ok) throw new Error('No se pudo enviar la solicitud. Inténtalo de nuevo más tarde.');
+    form.reset();
+    status.textContent = 'Solicitud enviada. Rental se pondrá en contacto contigo.';
+  } catch (error) {
+    status.textContent = error.message || 'No se pudo enviar la solicitud.';
+  } finally {
+    button.disabled = false;
+  }
+});
 
 async function initialize() {
   setAuthMode('login');

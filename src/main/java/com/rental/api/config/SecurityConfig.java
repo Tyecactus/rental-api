@@ -33,6 +33,7 @@ public class SecurityConfig {
                         .requestMatchers("/", "/index.html", "/app.css", "/app.js", "/favicon.ico",
                                 "/api/v1/auth/register", "/api/v1/auth/login",
                                 "/api/v1/auth/bootstrap", "/error").permitAll()
+                        .requestMatchers("/api/v1/platform/**").hasRole("PLATFORM_ADMIN")
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();

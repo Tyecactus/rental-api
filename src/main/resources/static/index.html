@@ -40,6 +40,7 @@
           <button class="button button-primary button-wide" type="submit">Crear cuenta <span aria-hidden="true">→</span></button>
         </form>
         <p class="auth-switch"><span id="authSwitchText">¿Primera vez aquí?</span> <button id="authSwitch" class="link-button" type="button">Crear una cuenta</button></p>
+        <p class="auth-switch">¿Quieres contratar Rental? <button id="requestAccessButton" class="link-button" type="button">Solicitar acceso</button></p>
       </div>
       <span class="auth-footer">Rental · Administración segura de tu negocio</span>
     </div>
@@ -189,7 +190,14 @@
           <section class="panel list-panel"><div id="changeContent"></div></section>
         </section>
         <section class="view" id="view-platform">
-          <div class="page-heading"><div><span class="eyebrow">ADMINISTRACIÓN</span><h1>Plataforma Rental<span class="heading-period">.</span></h1><p>Seguimiento de las rentadoras administradas por tu cuenta.</p></div></div>
+          <div class="page-heading"><div><span class="eyebrow">ADMINISTRACIÓN</span><h1>Gestión comercial<span class="heading-period">.</span></h1><p>Plataforma Rental · Rentadoras, planes, pagos y tickets.</p></div></div>
+          <nav class="commercial-nav" aria-label="Secciones comerciales">
+            <button type="button" data-commercial-go="summary" aria-pressed="true">Resumen</button>
+            <button type="button" data-commercial-go="requests" aria-pressed="false">Solicitudes</button>
+            <button type="button" data-commercial-go="companies" aria-pressed="false">Rentadoras y planes</button>
+            <button type="button" data-commercial-go="tickets" aria-pressed="false">Tickets</button>
+          </nav>
+          <div data-commercial-panel="summary">
           <div class="stats-grid">
             <article class="stat-card"><div class="stat-top">Empresas</div><div class="stat-value" id="platformCompanies">—</div></article>
             <article class="stat-card"><div class="stat-top">Suscripciones vigentes</div><div class="stat-value" id="platformActive">—</div></article>
@@ -197,19 +205,50 @@
             <article class="stat-card"><div class="stat-top">Por vencer en 7 días</div><div class="stat-value" id="platformDue">—</div></article>
             <article class="stat-card"><div class="stat-top">Tickets pendientes</div><div class="stat-value" id="platformPending">—</div></article>
           </div>
-          <section class="panel list-panel"><div class="panel-heading"><div><h2>Rentadoras y planes</h2><p>Consulta vigencias y registra pagos desde la ficha de cada empresa.</p></div></div>
+          <div class="commercial-shortcuts">
+            <button type="button" data-commercial-go="requests"><strong>Solicitudes</strong><span>Seguimiento de interesados y próximas etapas.</span></button>
+            <button type="button" data-commercial-go="companies"><strong>Rentadoras y planes</strong><span>Consulta vigencias, mensualidades y pagos.</span></button>
+            <button type="button" data-commercial-go="tickets"><strong>Tickets</strong><span>Revisa errores, mejoras y funciones solicitadas.</span></button>
+          </div>
+          </div>
+          <section class="panel list-panel hidden" data-commercial-panel="requests">
+            <div class="panel-heading"><div><h2>Solicitudes comerciales</h2><p>Seguimiento desde el primer contacto hasta la renovación.</p></div></div>
+            <div class="commercial-notice" id="commercialRequestNotice">La consulta de solicitudes reales aún no está conectada a esta pantalla.</div>
+            <div class="platform-filters"><input id="commercialRequestSearch" type="search" placeholder="Buscar rentadora o contacto" aria-label="Buscar solicitudes">
+              <select id="commercialRequestFilter" aria-label="Filtrar solicitudes por etapa"><option value="">Todas las etapas</option><option value="REQUESTED">Nueva</option><option value="CONTACTED">Contactada</option><option value="AWAITING_PAYMENT">Pendiente de pago</option><option value="PAYMENT_CONFIRMED">Pago confirmado</option><option value="ACTIVE">Activa</option><option value="PAUSED">Pausada</option></select></div>
+            <div id="commercialRequestRows" class="table-wrap"></div>
+          </section>
+          <section class="panel list-panel hidden" data-commercial-panel="companies"><div class="panel-heading"><div><h2>Planes disponibles</h2><p>Mensualidades y tamaño de flota sugerido.</p></div></div>
+            <div id="commercialPlans" class="commercial-plans"></div>
+          </section>
+          <section class="panel list-panel hidden" data-commercial-panel="companies"><div class="panel-heading"><div><h2>Rentadoras y planes</h2><p>Consulta vigencias y registra pagos desde la ficha de cada empresa.</p></div></div>
             <div class="platform-filters"><input id="platformSearch" type="search" placeholder="Buscar rentadora o plan" aria-label="Buscar rentadora o plan">
               <select id="platformFilter" aria-label="Filtrar por estado"><option value="">Todos los estados</option><option value="ACTIVE">Activas</option><option value="DUE">Por vencer</option><option value="OVERDUE">Vencidas</option><option value="TRIAL">En prueba</option><option value="PAUSED">Pausadas</option><option value="CANCELLED">Canceladas</option><option value="NONE">Sin configurar</option></select></div>
             <div id="platformContent" class="table-wrap"></div><p class="form-hint" id="platformCount"></p>
           </section>
-          <section class="panel list-panel"><div class="panel-heading"><div><h2>Tickets</h2><p>Seguimiento de las empresas administradas por esta cuenta.</p></div></div>
+          <section class="panel list-panel hidden" data-commercial-panel="tickets"><div class="panel-heading"><div><h2>Tickets</h2><p>Seguimiento de las empresas administradas por esta cuenta.</p></div></div>
+            <div id="ticketBreakdown" class="commercial-breakdown"></div>
             <div class="platform-filters"><input id="platformTicketSearch" type="search" placeholder="Buscar ticket o rentadora" aria-label="Buscar tickets">
               <select id="platformTicketFilter" aria-label="Estado del ticket"><option value="">Todos los estados</option><option value="REQUESTED">Recibidos</option><option value="IN_REVIEW">En revisión</option><option value="QUOTED">Cotizados</option><option value="APPROVED">Aprobados</option><option value="COMPLETED">Completados</option><option value="DECLINED">Rechazados</option></select></div>
+            <div class="platform-filters"><select id="platformTicketCategory" aria-label="Tipo de ticket"><option value="">Todos los tipos</option><option value="BUG">Errores</option><option value="SUGGESTION">Mejoras</option><option value="FEATURE">Funciones</option></select></div>
             <div id="platformChanges"></div></section>
         </section>
       </div>
     </main>
   </div>
+
+  <dialog id="requestAccessDialog" class="form-dialog"><form id="requestAccessForm" class="dialog-form">
+    <div class="dialog-heading"><div><span class="eyebrow">RENTAL COMERCIAL</span><h2>Solicitar acceso</h2></div><button type="button" class="dialog-close" id="closeRequestAccess" aria-label="Cerrar">×</button></div>
+    <p class="form-hint">Envía tus datos para conversar sobre una suscripción con Rental.</p>
+    <label>Rentadora<input name="company" maxlength="150" required></label>
+    <label>Nombre de contacto<input name="contact" maxlength="150" required></label>
+    <label>Teléfono<input name="phone" type="tel" autocomplete="tel" maxlength="30" required placeholder="+1 809 555 0123"></label>
+    <label>Correo<input name="email" type="email" autocomplete="email" maxlength="255" required></label>
+    <label>Plan de interés<select name="plan"><option>Por definir</option><option>Inicial</option><option>Crecimiento</option></select></label>
+    <p class="form-hint">Planes iniciales de referencia · Inicial para una flota sugerida de hasta 15 vehículos y Crecimiento para hasta 50. Confirma la mensualidad con Rental.</p>
+    <div class="dialog-actions"><button class="button button-primary" type="submit">Enviar solicitud</button></div>
+    <p id="requestAccessStatus" class="form-hint" role="status"></p>
+  </form></dialog>
 
   <dialog id="changeDialog" class="form-dialog"><form id="changeForm" class="dialog-form">
     <div class="dialog-heading"><div><span class="eyebrow">SOPORTE Y MEJORAS</span><h2>Nuevo ticket</h2></div><button class="dialog-close" type="button" data-close="changeDialog" aria-label="Cerrar">×</button></div>
