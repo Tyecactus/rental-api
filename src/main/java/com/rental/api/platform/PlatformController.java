@@ -91,6 +91,38 @@ public class PlatformController {
                 rs.getObject("updated_at", OffsetDateTime.class)
         ));
 
+        var monthlyRevenue = jdbc.query("""
+                WITH months AS (
+                    SELECT generate_series(
+                        date_trunc('month', timezone('America/Santo_Domingo', now())) - interval '5 months',
+                        date_trunc('month', timezone('America/Santo_Domingo', now())),
+                        interval '1 month')::date AS month
+                )
+                SELECT m.month, COALESCE(SUM(p.amount), 0) AS amount
+                FROM months m LEFT JOIN subscription_payments p
+                  ON p.paid_on >= m.month AND p.paid_on < (m.month + interval '1 month')::date
+                GROUP BY m.month ORDER BY m.month
+                """, (rs, row) -> new RevenueMonth(rs.getObject("month", LocalDate.class), rs.getBigDecimal("amount")));
+        var recentActivity = jdbc.query("""
+                SELECT * FROM (
+                    SELECT 'COMPANY' AS kind, c.name AS title, 'Rentadora registrada' AS detail,
+                           NULL::numeric AS amount, c.created_at AT TIME ZONE 'UTC' AS occurred_at
+                    FROM companies c
+                    UNION ALL
+                    SELECT 'REQUEST', r.company_name, 'Solicitud comercial recibida',
+                           NULL::numeric, r.created_at FROM commercial_requests r
+                    UNION ALL
+                    SELECT 'PAYMENT', c.name, 'Pago de suscripción',
+                           p.amount, p.created_at FROM subscription_payments p
+                    JOIN companies c ON c.id = p.company_id
+                    UNION ALL
+                    SELECT 'TICKET', r.title, c.name, NULL::numeric, r.created_at::timestamptz
+                    FROM company_change_requests r JOIN companies c ON c.id = r.company_id
+                ) activity ORDER BY occurred_at DESC LIMIT 8
+                """, (rs, row) -> new DashboardActivity(rs.getString("kind"), rs.getString("title"),
+                rs.getString("detail"), rs.getBigDecimal("amount"),
+                rs.getObject("occurred_at", OffsetDateTime.class)));
+
         return Map.of(
                 "metrics", Map.of(
                         "totalCompanies", totalCompanies,
@@ -101,7 +133,9 @@ public class PlatformController {
                         "totalBalance", subscriptionRevenue.add(commercialRevenue)
                 ),
                 "companies", companies,
-                "tickets", tickets
+                "tickets", tickets,
+                "monthlyRevenue", monthlyRevenue,
+                "recentActivity", recentActivity
         );
     }
 
@@ -416,6 +450,8 @@ UUID id, UUID companyId, String companyName, String category, String title,
 String description, String status, BigDecimal quoteAmount, String quoteNotes,
 OffsetDateTime createdAt, OffsetDateTime updatedAt) {}
 public record PlanItem(String code, String name, BigDecimal monthlyAmount, int suggestedVehicles) {}
+public record RevenueMonth(LocalDate month, BigDecimal amount) {}
+public record DashboardActivity(String kind, String title, String detail, BigDecimal amount, OffsetDateTime occurredAt) {}
 public record CommercialRequestItem(
 UUID id, String companyName, String contactName, String phone, String email,
 String planCode, String status, BigDecimal amountReceived, LocalDate paidOn,

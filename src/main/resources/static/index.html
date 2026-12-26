@@ -194,7 +194,8 @@
           <section class="panel list-panel"><div id="changeContent"></div></section>
         </section>
         <section class="view" id="view-platform">
-          <div class="page-heading"><div><span class="eyebrow">ADMINISTRACIÓN</span><h1>Gestión comercial<span class="heading-period">.</span></h1><p>Plataforma Rental · Rentadoras, planes, pagos y tickets.</p></div></div>
+          <div class="page-heading"><div><span class="eyebrow">PLATAFORMA GLOBAL</span><h1>Gestión comercial<span class="heading-period">.</span></h1><p>Rentadoras, suscripciones y actividad comercial de Rental.</p></div>
+            <button type="button" class="button button-primary" id="prepareCompany"><span aria-hidden="true">＋</span> Nueva rentadora</button></div>
           <nav class="commercial-nav" aria-label="Secciones comerciales">
             <button type="button" data-commercial-go="summary" aria-pressed="true">Resumen</button>
             <button type="button" data-commercial-go="requests" aria-pressed="false">Solicitudes</button>
@@ -202,18 +203,27 @@
             <button type="button" data-commercial-go="tickets" aria-pressed="false">Tickets</button>
           </nav>
           <div data-commercial-panel="summary">
-          <div class="stats-grid">
-            <article class="stat-card"><div class="stat-top">Empresas</div><div class="stat-value" id="platformCompanies">—</div></article>
-            <article class="stat-card"><div class="stat-top">Suscripciones vigentes</div><div class="stat-value" id="platformActive">—</div></article>
-            <article class="stat-card"><div class="stat-top">Cobrado este mes</div><div class="stat-value" id="platformRevenue">—</div></article>
-            <article class="stat-card"><div class="stat-top">Por vencer en 7 días</div><div class="stat-value" id="platformDue">—</div></article>
-            <article class="stat-card"><div class="stat-top">Tickets pendientes</div><div class="stat-value" id="platformPending">—</div></article>
+          <div class="platform-metrics">
+            <button class="platform-metric" type="button" data-dashboard-platform-go="companies"><span class="metric-icon metric-teal" aria-hidden="true">▦</span><span class="metric-label">Rentadoras registradas</span><strong id="platformCompanies">—</strong><small>Empresas en Rental</small></button>
+            <button class="platform-metric" type="button" data-dashboard-platform-go="active"><span class="metric-icon metric-blue" aria-hidden="true">◈</span><span class="metric-label">Suscripciones activas</span><strong id="platformActive">—</strong><small>Vigentes</small></button>
+            <button class="platform-metric" type="button" data-dashboard-platform-go="revenue"><span class="metric-icon metric-teal" aria-hidden="true">↗</span><span class="metric-label">Ingresos del mes</span><strong id="platformRevenue">—</strong><small>Pagos de suscripción</small></button>
+            <button class="platform-metric" type="button" data-dashboard-platform-go="due"><span class="metric-icon metric-amber" aria-hidden="true">◷</span><span class="metric-label">Por vencer en 7 días</span><strong id="platformDue">—</strong><small>Suscripciones</small></button>
+            <button class="platform-metric" type="button" data-dashboard-platform-go="tickets"><span class="metric-icon metric-violet" aria-hidden="true">☷</span><span class="metric-label">Tickets pendientes</span><strong id="platformPending">—</strong><small>Por gestionar</small></button>
           </div>
-          <div class="commercial-shortcuts">
-            <button type="button" data-commercial-go="requests"><strong>Solicitudes</strong><span>Seguimiento de interesados y próximas etapas.</span></button>
-            <button type="button" data-commercial-go="companies"><strong>Rentadoras y planes</strong><span>Consulta vigencias, mensualidades y pagos.</span></button>
-            <button type="button" data-commercial-go="tickets"><strong>Tickets</strong><span>Revisa errores, mejoras y funciones solicitadas.</span></button>
+          <div class="platform-dashboard-grid">
+            <section class="panel dashboard-revenue" id="platformRevenuePanel">
+              <div class="operations-heading"><div><span class="eyebrow">SUSCRIPCIONES</span><h2>Ingresos mensuales</h2><p>Pagos registrados durante los últimos 6 meses.</p></div></div>
+              <div id="platformRevenueChart" class="platform-revenue-chart" aria-live="polite">Cargando ingresos…</div>
+            </section>
+            <section class="panel dashboard-attention">
+              <div class="operations-heading"><div><span class="eyebrow">SEGUIMIENTO</span><h2>Requiere atención</h2><p>Próximas acciones comerciales.</p></div></div>
+              <div id="platformAttention" class="platform-dashboard-list" aria-live="polite">Cargando pendientes…</div>
+            </section>
           </div>
+          <section class="panel dashboard-activity">
+            <div class="operations-heading"><div><span class="eyebrow">MOVIMIENTOS</span><h2>Actividad reciente</h2><p>Solicitudes, pagos, rentadoras y tickets recientes.</p></div></div>
+            <div id="platformActivity" class="platform-dashboard-list" aria-live="polite">Cargando actividad…</div>
+          </section>
           </div>
           <section class="panel list-panel hidden" data-commercial-panel="requests">
             <div class="panel-heading"><div><h2>Solicitudes comerciales</h2><p>Seguimiento desde el primer contacto hasta la renovación.</p></div></div>
@@ -226,7 +236,7 @@
             <div id="commercialPlans" class="commercial-plans"></div>
           </section>
           <section class="panel list-panel hidden" data-commercial-panel="companies"><div class="panel-heading"><div><h2>Rentadoras y planes</h2><p>Consulta vigencias y registra pagos desde la ficha de cada empresa.</p></div>
-            <button type="button" class="button button-primary" id="prepareCompany">Preparar nueva rentadora</button></div>
+            </div>
             <div class="platform-filters"><input id="platformSearch" type="search" placeholder="Buscar rentadora o plan" aria-label="Buscar rentadora o plan">
               <select id="platformFilter" aria-label="Filtrar por estado"><option value="">Todos los estados</option><option value="ACTIVE">Activas</option><option value="DUE">Por vencer</option><option value="OVERDUE">Vencidas</option><option value="TRIAL">En prueba</option><option value="PAUSED">Pausadas</option><option value="CANCELLED">Canceladas</option><option value="NONE">Sin configurar</option></select></div>
             <div id="platformContent" class="table-wrap"></div><p class="form-hint" id="platformCount"></p>

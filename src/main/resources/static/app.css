@@ -278,3 +278,41 @@ html[data-theme=dark] .logout-icon { color:var(--muted); }
 .platform-workspace-brand small{color:var(--muted);font-size:11px}
 .platform-workspace .main-area{padding-bottom:0}
 @media(max-width:760px){.platform-workspace .platform-workspace-header{padding:10px 14px}.platform-workspace-header .button{font-size:11px;padding:8px 10px}}
+
+/* Resumen comercial de la plataforma */
+.platform-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-bottom:22px}
+.platform-metric{min-width:0;display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:5px;padding:17px 18px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:14px;transition:border-color .15s,transform .15s}
+.platform-metric:hover,.dashboard-list-item:hover{border-color:var(--teal)}
+.platform-metric:focus-visible,.dashboard-list-item:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.metric-icon{width:32px;height:32px;display:grid;place-items:center;border-radius:10px;font-size:18px;font-weight:700;margin-bottom:5px}
+.metric-teal{background:#16857724;color:#249b8b}.metric-blue{background:#487bd326;color:#6091e7}
+.metric-amber{background:#bc852926;color:#bb8529}.metric-violet{background:#8864c526;color:#9877d0}
+.metric-label{font-size:12px;font-weight:650;color:var(--muted);line-height:1.35}
+.platform-metric strong{font:750 clamp(22px,2.2vw,32px)/1.2 Manrope,system-ui,sans-serif;letter-spacing:-1px;overflow-wrap:anywhere}
+.platform-metric small{font-size:11px;color:var(--muted)}
+.platform-dashboard-grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(250px,1fr);gap:18px;margin-bottom:18px}
+.dashboard-revenue,.dashboard-attention,.dashboard-activity{min-width:0;padding:20px}
+.dashboard-revenue .operations-heading,.dashboard-attention .operations-heading,.dashboard-activity .operations-heading{padding:0 0 14px;margin:0}
+.platform-revenue-chart{color:var(--muted);font-size:12px}
+.revenue-bars{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;align-items:end}
+.revenue-column{min-width:0;display:grid;grid-template-rows:20px 145px 22px;gap:4px;text-align:center;align-items:end}
+.revenue-value{font-size:11px;font-weight:650;color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+.revenue-track{height:100%;display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid var(--line);background:repeating-linear-gradient(to top,transparent 0,transparent calc(25% - 1px),var(--line) calc(25% - 1px),var(--line) 25%)}
+.revenue-bar{width:min(34px,72%);border-radius:6px 6px 0 0;background:var(--teal)}
+.revenue-month{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.platform-dashboard-list{display:grid;gap:8px;color:var(--muted);font-size:13px}
+.dashboard-list-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink)}
+.dashboard-list-item>span:first-child{display:grid;gap:3px;min-width:0}
+.dashboard-list-item strong{font-size:13px;overflow-wrap:anywhere}
+.dashboard-list-item small{font-size:11px;color:var(--muted);line-height:1.4}
+.dashboard-list-arrow{color:var(--teal);font-size:17px}
+.attention-amber{border-left:3px solid #bc8529}.attention-blue{border-left:3px solid #487bd3}.attention-violet{border-left:3px solid #8864c5}
+.dashboard-activity .platform-dashboard-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:1050px){.platform-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){
+  .platform-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:14px}
+  .platform-metric{padding:13px;gap:4px}.platform-metric:last-child{grid-column:1 / -1}
+  .platform-dashboard-grid,.dashboard-activity .platform-dashboard-list{grid-template-columns:1fr;gap:12px}
+  .dashboard-revenue,.dashboard-attention,.dashboard-activity{padding:14px}
+  .revenue-bars{gap:5px}.revenue-column{grid-template-rows:18px 110px 20px}
+}

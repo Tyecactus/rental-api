@@ -634,7 +634,7 @@ function showView(view) {
   updateBreadcrumb();
   if (view === 'settings') appearanceFields(state.appearance);
   if (view === 'reports') loadReport();
-  if (view === 'platform') loadPlatform();
+  if (view === 'platform') (window.loadPlatformDashboard || loadPlatform)();
   if (view === 'changes') loadChanges();
 }
 
