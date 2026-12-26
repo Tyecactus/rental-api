@@ -1922,16 +1922,21 @@ apiPlatform('/commercial-requests')
 ]);
 lastPlans = Array.isArray(commercial.plans) ? commercial.plans : [];
 renderGlobalOverview(overview);
-if ($('#commercialPlans')) {
-const plansHtml = lastPlans.map(plan =>
-'' + escapeHtml(plan.name) + ' (' + escapeHtml(plan.code) + ')' +
-'' + money(plan.monthlyAmount, 'DOP') + ' / mes' +
-'Flota sugerida hasta ' + escapeHtml(plan.suggestedVehicles) + ' vehículos' +
-'Editar plan'
-).join('');
-$('#commercialPlans').innerHTML = plansHtml +
-'' +
-'＋ Nuevo Plan';
+      if ($('#commercialPlans')) {
+        const plansHtml = lastPlans.map(plan =>
+          '<article class="commercial-plan">' +
+          '<strong>' + escapeHtml(plan.name) + ' <small>(' + escapeHtml(plan.code) + ')</small></strong>' +
+          '<div class="commercial-price">' + money(plan.monthlyAmount, 'DOP') + ' <small>/ mes</small></div>' +
+          '<p>Flota sugerida hasta ' + escapeHtml(plan.suggestedVehicles) + ' vehículos</p>' +
+          '<button type="button" class="text-button" data-saas-edit-plan="' + escapeHtml(plan.code) + '">Editar plan</button>' +
+          '</article>'
+        ).join('');
+
+        $('#commercialPlans').innerHTML = plansHtml +
+          '<article class="commercial-plan" style="display:flex;justify-content:center;align-items:center;border:1px dashed var(--teal);">' +
+          '<button type="button" class="button button-primary" id="btnNewSaasPlan">＋ Nuevo Plan</button>' +
+          '</article>';
+
 const btnNew = $('#btnNewSaasPlan');
 if (btnNew) {
 btnNew.onclick = () => {
