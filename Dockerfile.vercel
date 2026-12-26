@@ -15,8 +15,6 @@ RUN groupadd -r spring && useradd -r -g spring spring
 USER spring
 COPY --from=build /app/target/rental-api-0.0.1-SNAPSHOT.jar /app/rental-api.jar
 ENV SPRING_PROFILES_ACTIVE=cloud
-ENV PORT=80
-EXPOSE 80
 ENTRYPOINT ["java", "-Xmx512m", "-Xss512k", "-XX:+UseSerialGC", "-jar", "/app/rental-api.jar"]
 
 # ---- Build stage ------
