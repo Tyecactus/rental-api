@@ -182,23 +182,48 @@ async function enterApp(tokenResponse, email) {
   sessionStorage.setItem('rental.token', state.token);
   sessionStorage.setItem('rental.email', state.email);
   try {
+    let isPlatformAdmin = false;
+    try {
+      const payload = JSON.parse(atob(state.token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+      isPlatformAdmin = Boolean(payload && payload.isPlatformAdmin === true);
+    } catch {}
+    window.__isPlatformAdmin = isPlatformAdmin;
+
     state.companies = await api('/api/v1/auth/companies', {company:false});
-    if (!state.companies.length) throw new Error('Tu cuenta todavía no tiene una empresa activa.');
+    if (!state.companies.length && !isPlatformAdmin) {
+      throw new Error('Tu cuenta todavía no tiene una empresa activa.');
+    }
+
+    $('#authScreen').classList.add('hidden');
+    $('#appScreen').classList.remove('hidden');
+    $('#userLabel').textContent = state.email || 'Mi cuenta';
+    $('#userAvatar').textContent = (state.email || 'U').charAt(0).toUpperCase();
+
+    if (isPlatformAdmin && !state.companies.length) {
+      state.companyId = '';
+      sessionStorage.removeItem('rental.company');
+      openWorkspacePresentation('platform');
+      return;
+    }
+
     const savedCompany = sessionStorage.getItem('rental.company');
     state.companyId = state.companies.some(company => company.id === savedCompany) ? savedCompany :
       (state.companies.some(company => company.id === tokenResponse.companyId) ? tokenResponse.companyId : state.companies[0].id);
     sessionStorage.setItem('rental.company', state.companyId);
-    $('#authScreen').classList.add('hidden'); $('#appScreen').classList.remove('hidden');
-    $('#userLabel').textContent = state.email || 'Mi cuenta';
-    $('#userAvatar').textContent = (state.email || 'U').charAt(0).toUpperCase();
     populateCompanies();
     await loadWorkspace();
+    if (isPlatformAdmin) {
+      openWorkspacePresentation('platform');
+    } else {
+      openWorkspacePresentation('company');
+    }
   } catch (error) {
     state.token = '';
     sessionStorage.removeItem('rental.token');
     showAuth(error.message);
   }
 }
+
 
 function populateCompanies() {
   loadPersonalTheme();
