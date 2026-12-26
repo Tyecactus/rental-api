@@ -1734,31 +1734,20 @@ initialize();
       const dlg = document.createElement('dialog');
       dlg.id = 'saasEditCompanyDialog';
       dlg.className = 'dialog';
-      dlg.innerHTML = `
-        <form id="saasEditCompanyForm" class="dialog-body">
-          <div class="dialog-header">
-            <h2>Editar rentadora</h2>
-            <button type="button" class="icon-button" id="closeSaasEditCompany">✕</button>
-          </div>
-          <input type="hidden" name="id">
-          <label class="field"><span>Nombre de la rentadora</span><input name="name" required></label>
-          <label class="field"><span>País (2 letras)</span><input name="country" maxlength="2" required></label>
-          <label class="field"><span>Correo de contacto</span><input type="email" name="email"></label>
-          <label class="field"><span>Plan</span><select name="planCode" id="saasEditPlanSelect"></select></label>
-          <label class="field"><span>Estado suscripción</span>
-            <select name="subscriptionStatus">
-              <option value="ACTIVE">Activa (ACTIVE)</option>
-              <option value="TRIAL">Prueba (TRIAL)</option>
-              <option value="PAUSED">Pausada (PAUSED)</option>
-              <option value="CANCELLED">Cancelada (CANCELLED)</option>
-            </select>
-          </label>
-          <label class="field"><span>Vigente hasta</span><input type="date" name="paidThrough"></label>
-          <p id="saasEditCompanyError" class="form-error hidden"></p>
-          <div class="dialog-actions">
-            <button type="submit" class="button button-primary">Guardar cambios</button>
-          </div>
-        </form>`;
+      dlg.innerHTML = '<form id="saasEditCompanyForm" class="dialog-body">' +
+        '<div class="dialog-header"><h2>Editar rentadora</h2><button type="button" class="icon-button" id="closeSaasEditCompany">✕</button></div>' +
+        '<input type="hidden" name="id">' +
+        '<label class="field"><span>Nombre de la rentadora</span><input name="name" required></label>' +
+        '<label class="field"><span>País (2 letras)</span><input name="country" maxlength="2" required></label>' +
+        '<label class="field"><span>Correo de contacto</span><input type="email" name="email"></label>' +
+        '<label class="field"><span>Plan</span><select name="planCode" id="saasEditPlanSelect"></select></label>' +
+        '<label class="field"><span>Estado suscripción</span><select name="subscriptionStatus">' +
+        '<option value="ACTIVE">Activa (ACTIVE)</option><option value="TRIAL">Prueba (TRIAL)</option>' +
+        '<option value="PAUSED">Pausada (PAUSED)</option><option value="CANCELLED">Cancelada (CANCELLED)</option>' +
+        '</select></label>' +
+        '<label class="field"><span>Vigente hasta</span><input type="date" name="paidThrough"></label>' +
+        '<p id="saasEditCompanyError" class="form-error hidden"></p>' +
+        '<div class="dialog-actions"><button type="submit" class="button button-primary">Guardar cambios</button></div></form>';
       document.body.appendChild(dlg);
 
       $('#closeSaasEditCompany').onclick = () => dlg.close();
@@ -1798,21 +1787,14 @@ initialize();
       const dlg = document.createElement('dialog');
       dlg.id = 'saasPlanDialog';
       dlg.className = 'dialog';
-      dlg.innerHTML = `
-        <form id="saasPlanForm" class="dialog-body">
-          <div class="dialog-header">
-            <h2>Crear o editar plan</h2>
-            <button type="button" class="icon-button" id="closeSaasPlan">✕</button>
-          </div>
-          <label class="field"><span>Código único (ej. PRO, EMPRESARIAL)</span><input name="code" placeholder="PRO" required></label>
-          <label class="field"><span>Nombre visible</span><input name="name" placeholder="Plan Pro" required></label>
-          <label class="field"><span>Mensualidad (RD$)</span><input type="number" step="0.01" min="1" name="monthlyAmount" placeholder="8900" required></label>
-          <label class="field"><span>Flota sugerida (vehículos)</span><input type="number" min="1" name="suggestedVehicles" placeholder="100" required></label>
-          <p id="saasPlanError" class="form-error hidden"></p>
-          <div class="dialog-actions">
-            <button type="submit" class="button button-primary">Guardar plan</button>
-          </div>
-        </form>`;
+      dlg.innerHTML = '<form id="saasPlanForm" class="dialog-body">' +
+        '<div class="dialog-header"><h2>Crear o editar plan</h2><button type="button" class="icon-button" id="closeSaasPlan">✕</button></div>' +
+        '<label class="field"><span>Código único (ej. PRO, EMPRESARIAL)</span><input name="code" placeholder="PRO" required></label>' +
+        '<label class="field"><span>Nombre visible</span><input name="name" placeholder="Plan Pro" required></label>' +
+        '<label class="field"><span>Mensualidad (RD$)</span><input type="number" step="0.01" min="1" name="monthlyAmount" placeholder="8900" required></label>' +
+        '<label class="field"><span>Flota sugerida (vehículos)</span><input type="number" min="1" name="suggestedVehicles" placeholder="100" required></label>' +
+        '<p id="saasPlanError" class="form-error hidden"></p>' +
+        '<div class="dialog-actions"><button type="submit" class="button button-primary">Guardar plan</button></div></form>';
       document.body.appendChild(dlg);
 
       $('#closeSaasPlan').onclick = () => dlg.close();
@@ -1849,7 +1831,8 @@ initialize();
 
   function openEditCompany(companyId) {
     ensureSaasModals();
-    const company = (lastOverview?.companies || []).find(c => String(c.id) === String(companyId));
+    const list = lastOverview && Array.isArray(lastOverview.companies) ? lastOverview.companies : [];
+    const company = list.find(c => String(c.id) === String(companyId));
     if (!company) return;
     const form = $('#saasEditCompanyForm');
     form.reset();
@@ -1870,9 +1853,10 @@ initialize();
   }
 
   async function deleteSaasCompany(companyId) {
-    const company = (lastOverview?.companies || []).find(c => String(c.id) === String(companyId));
+    const list = lastOverview && Array.isArray(lastOverview.companies) ? lastOverview.companies : [];
+    const company = list.find(c => String(c.id) === String(companyId));
     if (!company) return;
-    if (!confirm(`¿Seguro que deseas eliminar la rentadora "${company.name}"? Esta acción no se puede deshacer.`)) return;
+    if (!confirm('¿Seguro que deseas eliminar la rentadora "' + company.name + '"?')) return;
     try {
       await apiPlatform('/companies/' + companyId, { method: 'DELETE' });
       showToast('Rentadora eliminada.');
@@ -1886,8 +1870,8 @@ initialize();
     if (!overview) return;
     lastOverview = overview;
     const m = overview.metrics || {};
-    const companies = overview.companies || [];
-    const tickets = overview.tickets || [];
+    const companies = Array.isArray(overview.companies) ? overview.companies : [];
+    const tickets = Array.isArray(overview.tickets) ? overview.tickets : [];
 
     if ($('#platformCompanies')) $('#platformCompanies').textContent = m.totalCompanies ?? companies.length;
     if ($('#platformActive')) $('#platformActive').textContent = companies.filter(c => c.subscriptionStatus === 'ACTIVE').length;
@@ -1896,44 +1880,37 @@ initialize();
 
     if ($('#platformCount')) $('#platformCount').textContent = companies.length + ' rentadoras registradas';
     if ($('#platformContent')) {
-      $('#platformContent').innerHTML = companies.length ? `
-        <table class="data-table">
-          <thead><tr><th>Rentadora</th><th>País</th><th>Propietario</th><th>Flota</th><th>Plan</th><th>Mensualidad</th><th>Estado</th><th>Vigente hasta</th><th>Acciones</th></tr></thead>
-          <tbody>
-            ${companies.map(c => `
-              <tr>
-                <td><strong>${escapeHtml(c.name)}</strong></td>
-                <td>${escapeHtml(c.country || 'DO')}</td>
-                <td>${escapeHtml(c.ownerEmail || c.email || '—')}</td>
-                <td>${c.vehicleCount ?? 0}</td>
-                <td>${escapeHtml(c.planCode || 'Sin plan')}</td>
-                <td>${c.monthlyAmount ? money(c.monthlyAmount, 'DOP') : '—'}</td>
-                <td><span class="commercial-chip">${escapeHtml(c.subscriptionStatus || 'SIN PLAN')}</span></td>
-                <td>${escapeHtml(c.paidThrough || '—')}</td>
-                <td>
-                  <div class="table-actions">
-                    <button type="button" class="text-button" data-saas-edit-company="${escapeHtml(c.id)}">Editar</button>
-                    <button type="button" class="text-button" style="color:#dc2626;" data-saas-delete-company="${escapeHtml(c.id)}">Eliminar</button>
-                  </div>
-                </td>
-              </tr>`).join('')}
-          </tbody>
-        </table>` : '<p class="form-hint table-empty">Aún no hay rentadoras registradas en la plataforma.</p>';
-$$('[data-saas-edit-company]', $('#platformContent')).forEach(btn => {
-btn.onclick = () => openEditCompany(btn.dataset.saasEditCompany);
-});
-$$('[data-saas-delete-company]', $('#platformContent')).forEach(btn => {
-btn.onclick = () => deleteSaasCompany(btn.dataset.saasDeleteCompany);
-});
-}
-if ($('#platformChanges')) {
-$('#platformChanges').innerHTML = tickets.length ? tickets.map(t => `
+      $('#platformContent').innerHTML = companies.length ?
+        '<table class="data-table"><thead><tr><th>Rentadora</th><th>País</th><th>Propietario</th><th>Flota</th><th>Plan</th><th>Mensualidad</th><th>Estado</th><th>Vigente hasta</th><th>Acciones</th></tr></thead><tbody>' +
+        companies.map(c => '<tr><td><strong>' + escapeHtml(c.name) + '</strong></td>' +
+          '<td>' + escapeHtml(c.country || 'DO') + '</td>' +
+          '<td>' + escapeHtml(c.ownerEmail || c.email || '—') + '</td>' +
+          '<td>' + (c.vehicleCount ?? 0) + '</td>' +
+          '<td>' + escapeHtml(c.planCode || 'Sin plan') + '</td>' +
+          '<td>' + (c.monthlyAmount ? money(c.monthlyAmount, 'DOP') : '—') + '</td>' +
+          '<td><span class="commercial-chip">' + escapeHtml(c.subscriptionStatus || 'SIN PLAN') + '</span></td>' +
+          '<td>' + escapeHtml(c.paidThrough || '—') + '</td>' +
+          '<td><div class="table-actions">' +
+          '<button type="button" class="text-button" data-saas-edit-company="' + escapeHtml(c.id) + '">Editar</button>' +
+          '<button type="button" class="text-button" style="color:#dc2626;" data-saas-delete-company="' + escapeHtml(c.id) + '">Eliminar</button>' +
+          '</div></td></tr>').join('') +
+        '</tbody></table>' : '<p class="form-hint table-empty">Aún no hay rentadoras registradas en la plataforma.</p>';
 
-${escapeHtml(t.title)}${escapeHtml(t.status)}
-\({escapeHtml(t.companyName)} · \){escapeHtml(t.category)}
-${escapeHtml(t.description)}
-${t.quoteAmount != null ? <p><strong>Cotización: ${money(t.quoteAmount, 'DOP')}</strong></p> : ''}
-`).join('') : 'No hay tickets globales registrados.';
+      $$('[data-saas-edit-company]', $('#platformContent')).forEach(btn => {
+        btn.onclick = () => openEditCompany(btn.dataset.saasEditCompany);
+      });
+      $$('[data-saas-delete-company]', $('#platformContent')).forEach(btn => {
+        btn.onclick = () => deleteSaasCompany(btn.dataset.saasDeleteCompany);
+      });
+    }
+
+    if ($('#platformChanges')) {
+$('#platformChanges').innerHTML = tickets.length ? tickets.map(t =>
+'' + escapeHtml(t.title) + '' + escapeHtml(t.status) + '' +
+'' + escapeHtml(t.companyName) + ' · ' + escapeHtml(t.category) + '' +
+'' + escapeHtml(t.description) + '' +
+(t.quoteAmount != null ? 'Cotización: ' + money(t.quoteAmount, 'DOP') + '' : '') +
+'').join('') : 'No hay tickets globales registrados.';
 }
 }
 async function refreshSaasData() {
@@ -1943,17 +1920,18 @@ const [overview, commercial] = await Promise.all([
 apiPlatform('/overview'),
 apiPlatform('/commercial-requests')
 ]);
-lastPlans = commercial.plans || [];
+lastPlans = Array.isArray(commercial.plans) ? commercial.plans : [];
 renderGlobalOverview(overview);
 if ($('#commercialPlans')) {
-const plansHtml = lastPlans.map(plan => `
-
-${escapeHtml(plan.name)} (${escapeHtml(plan.code)})
-${money(plan.monthlyAmount, 'DOP')} / mes
-Flota sugerida hasta ${escapeHtml(plan.suggestedVehicles)} vehículos
-Editar plan
-`).join('');
-$('#commercialPlans').innerHTML = plansHtml +  <article class="commercial-plan" style="display:flex;flex-direction:column;justify-content:center;align-items:center;border:1px dashed var(--teal);"> <button type="button" class="button button-primary" id="btnNewSaasPlan">＋ Nuevo Plan</button> </article>;
+const plansHtml = lastPlans.map(plan =>
+'' + escapeHtml(plan.name) + ' (' + escapeHtml(plan.code) + ')' +
+'' + money(plan.monthlyAmount, 'DOP') + ' / mes' +
+'Flota sugerida hasta ' + escapeHtml(plan.suggestedVehicles) + ' vehículos' +
+'Editar plan'
+).join('');
+$('#commercialPlans').innerHTML = plansHtml +
+'' +
+'＋ Nuevo Plan';
 const btnNew = $('#btnNewSaasPlan');
 if (btnNew) {
 btnNew.onclick = () => {
