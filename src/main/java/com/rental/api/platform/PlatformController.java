@@ -7,10 +7,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -103,7 +105,7 @@ public class PlatformController {
         );
     }
 
-    // 2. Crear nueva rentadora, usuario propietario, membresía OWNER y plan inicial en Neon
+    // 2. Crear nueva rentadora, usuario propietario, membresía OWNER y plan inicial
     @PostMapping("/companies")
     @Transactional
     public CompanyGlobalItem createCompany(@RequestBody CreateCompanyRequest body) {
@@ -188,34 +190,130 @@ public class PlatformController {
         );
     }
 
-    // 3. Consultar solicitudes comerciales y planes reales
-    @GetMapping("/commercial-requests")
-    public Map<String, Object> commercialRequests() {
-        var plans = jdbc.query(
-                "SELECT code, name, monthly_amount, suggested_vehicles FROM platform_plans ORDER BY monthly_amount ASC",
-                (rs, row) -> new PlanItem(
-                        rs.getString("code"),
-                        rs.getString("name"),
-                        rs.getBigDecimal("monthly_amount"),
-                        rs.getInt("suggested_vehicles")
-                ));
-
-        var records = jdbc.query("""
-                SELECT id, company_name, contact_name, phone, email, plan_code,
-                       status, amount_received, paid_on, paid_through, note, created_at, updated_at
-                FROM commercial_requests
-                ORDER BY created_at DESC
-                """, (rs, row) -> mapCommercialRequest(rs));
-
-        return Map.of("plans", plans, "records", records);
-    }
-
-    // 4. Guardar seguimiento comercial y devolver el registro actualizado
-    @PutMapping("/commercial-requests/{id}")
+    // 3. Editar datos, plan y vigencia de una rentadora
+    @PutMapping("/companies/{id}")
     @Transactional
-    public CommercialRequestItem updateCommercialRequest(
+    public Map<String, Object> updateCompany(
             @PathVariable UUID id,
-            @RequestBody CommercialRequestUpdate body) {
+            @RequestBody UpdateCompanyRequest body) {
+        if (body.name() == null || body.name().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El nombre es obligatorio");
+        }
+        String name = body.name().trim();
+        String country = (body.country() == null || body.country().isBlank())
+                ? "DO"
+                : body.country().trim().toUpperCase(Locale.ROOT);
+        String email = (body.email() == null || body.email().isBlank()) ? null : body.email().trim().toLowerCase(Locale.ROOT);
+
+        int updated = jdbc.update(
+                "UPDATE companies SET name = ?, country = ?, email = ? WHERE id = ?",
+                name, country, email, id
+        );
+        if (updated == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Rentadora no encontrada");
+        }
+
+        String planCode = (body.planCode() == null || body.planCode().isBlank())
+                ? null
+                : body.planCode().trim().toUpperCase(Locale.ROOT);
+
+        if (planCode != null) {
+            var plans = jdbc.query(
+"SELECT monthly_amount FROM platform_plans WHERE code = ?",
+(rs, row) -> rs.getBigDecimal("monthly_amount"),
+planCode
+);
+if (plans.isEmpty()) {
+throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Plan inválido: " + planCode);
+}
+BigDecimal amount = plans.getFirst();
+String subStatus = (body.subscriptionStatus() == null || body.subscriptionStatus().isBlank())
+? "ACTIVE"
+: body.subscriptionStatus().trim().toUpperCase(Locale.ROOT);
+LocalDate paidThrough = body.paidThrough() != null ? body.paidThrough() : LocalDate.now().plusDays(30);
+jdbc.update("""
+INSERT INTO company_subscriptions (company_id, plan_code, monthly_amount, status, paid_through, updated_at)
+VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+ON CONFLICT (company_id) DO UPDATE SET
+plan_code = EXCLUDED.plan_code,
+monthly_amount = EXCLUDED.monthly_amount,
+status = EXCLUDED.status,
+paid_through = EXCLUDED.paid_through,
+updated_at = CURRENT_TIMESTAMP
+""", id, planCode, amount, subStatus, paidThrough);
+}
+return Map.of("id", id, "updated", true);
+}
+// 4. Eliminar rentadora (limpia membresías, suscripciones y tickets asociados)
+@DeleteMapping("/companies/{id}")
+@Transactional
+public Map<String, Object> deleteCompany(@PathVariable UUID id) {
+try {
+jdbc.update("DELETE FROM company_change_events WHERE request_id IN (SELECT id FROM company_change_requests WHERE company_id = ?)", id);
+jdbc.update("DELETE FROM company_change_requests WHERE company_id = ?", id);
+jdbc.update("DELETE FROM subscription_payments WHERE company_id = ?", id);
+jdbc.update("DELETE FROM company_subscriptions WHERE company_id = ?", id);
+jdbc.update("DELETE FROM company_memberships WHERE company_id = ?", id);
+int deleted = jdbc.update("DELETE FROM companies WHERE id = ?", id);
+if (deleted == 0) {
+throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Rentadora no encontrada");
+}
+return Map.of("id", id, "deleted", true);
+} catch (DataIntegrityViolationException ex) {
+throw new ResponseStatusException(HttpStatus.CONFLICT,
+"No se puede eliminar porque esta rentadora ya tiene vehículos, clientes o reservas operativas.");
+}
+}
+// 5. Crear o actualizar planes comerciales
+@PostMapping("/plans")
+@Transactional
+public PlanItem upsertPlan(@RequestBody PlanRequest body) {
+if (body.code() == null || body.code().isBlank() || body.name() == null || body.name().isBlank()) {
+throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Código y nombre del plan son obligatorios");
+}
+if (body.monthlyAmount() == null || body.monthlyAmount().compareTo(BigDecimal.ZERO) <= 0) {
+throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El monto mensual debe ser mayor a 0");
+}
+if (body.suggestedVehicles() <= 0) {
+throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La flota sugerida debe ser mayor a 0");
+}
+String code = body.code().trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9_]", "_");
+String name = body.name().trim();
+jdbc.update("""
+INSERT INTO platform_plans (code, name, monthly_amount, suggested_vehicles)
+VALUES (?, ?, ?, ?)
+ON CONFLICT (code) DO UPDATE SET
+name = EXCLUDED.name,
+monthly_amount = EXCLUDED.monthly_amount,
+suggested_vehicles = EXCLUDED.suggested_vehicles
+""", code, name, body.monthlyAmount(), body.suggestedVehicles());
+return new PlanItem(code, name, body.monthlyAmount(), body.suggestedVehicles());
+}
+// 6. Consultar solicitudes comerciales y planes reales
+@GetMapping("/commercial-requests")
+public Map<String, Object> commercialRequests() {
+var plans = jdbc.query(
+"SELECT code, name, monthly_amount, suggested_vehicles FROM platform_plans ORDER BY monthly_amount ASC",
+(rs, row) -> new PlanItem(
+rs.getString("code"),
+rs.getString("name"),
+rs.getBigDecimal("monthly_amount"),
+rs.getInt("suggested_vehicles")
+));
+var records = jdbc.query("""
+SELECT id, company_name, contact_name, phone, email, plan_code,
+status, amount_received, paid_on, paid_through, note, created_at, updated_at
+FROM commercial_requests
+ORDER BY created_at DESC
+""", (rs, row) -> mapCommercialRequest(rs));
+return Map.of("plans", plans, "records", records);
+}
+// 7. Guardar seguimiento comercial y devolver el registro actualizado
+@PutMapping("/commercial-requests/{id}")
+@Transactional
+public CommercialRequestItem updateCommercialRequest(
+@PathVariable UUID id,
+@RequestBody CommercialRequestUpdate body) {
 String status = body.status() == null ? "REQUESTED" : body.status().trim().toUpperCase(Locale.ROOT);
 String planCode = (body.planCode() == null || body.planCode().isBlank())
 ? null
@@ -247,7 +345,7 @@ FROM commercial_requests
 WHERE id = ?
 """, (rs, row) -> mapCommercialRequest(rs), id);
 }
-// 5. Gestionar tickets globales desde el panel web
+// 8. Gestionar tickets globales desde el panel web
 @PostMapping("/tickets/{id}/status")
 @Transactional
 public Map<String, Object> updateTicket(
@@ -297,6 +395,18 @@ String ownerEmail,
 String ownerPassword,
 String planCode,
 LocalDate paidThrough) {}
+public record UpdateCompanyRequest(
+String name,
+String country,
+String email,
+String planCode,
+String subscriptionStatus,
+LocalDate paidThrough) {}
+public record PlanRequest(
+String code,
+String name,
+BigDecimal monthlyAmount,
+int suggestedVehicles) {}
 public record CompanyGlobalItem(
 UUID id, String name, String country, String email, String ownerEmail,
 int vehicleCount, String planCode, BigDecimal monthlyAmount,

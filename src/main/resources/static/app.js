@@ -1710,6 +1710,8 @@ initialize();
 // === CONEXIÓN PANEL EXCLUSIVO DUEÑO SAAS ===
 (function initSaasOwnerPanel() {
   let wired = false;
+  let lastOverview = null;
+  let lastPlans = [];
 
   async function apiPlatform(path, options = {}) {
     const res = await fetch('/api/v1/platform' + path, {
@@ -1727,8 +1729,162 @@ initialize();
     return data;
   }
 
+  function ensureSaasModals() {
+    if (!$('#saasEditCompanyDialog')) {
+      const dlg = document.createElement('dialog');
+      dlg.id = 'saasEditCompanyDialog';
+      dlg.className = 'dialog';
+      dlg.innerHTML = `
+        <form id="saasEditCompanyForm" class="dialog-body">
+          <div class="dialog-header">
+            <h2>Editar rentadora</h2>
+            <button type="button" class="icon-button" id="closeSaasEditCompany">✕</button>
+          </div>
+          <input type="hidden" name="id">
+          <label class="field"><span>Nombre de la rentadora</span><input name="name" required></label>
+          <label class="field"><span>País (2 letras)</span><input name="country" maxlength="2" required></label>
+          <label class="field"><span>Correo de contacto</span><input type="email" name="email"></label>
+          <label class="field"><span>Plan</span><select name="planCode" id="saasEditPlanSelect"></select></label>
+          <label class="field"><span>Estado suscripción</span>
+            <select name="subscriptionStatus">
+              <option value="ACTIVE">Activa (ACTIVE)</option>
+              <option value="TRIAL">Prueba (TRIAL)</option>
+              <option value="PAUSED">Pausada (PAUSED)</option>
+              <option value="CANCELLED">Cancelada (CANCELLED)</option>
+            </select>
+          </label>
+          <label class="field"><span>Vigente hasta</span><input type="date" name="paidThrough"></label>
+          <p id="saasEditCompanyError" class="form-error hidden"></p>
+          <div class="dialog-actions">
+            <button type="submit" class="button button-primary">Guardar cambios</button>
+          </div>
+        </form>`;
+      document.body.appendChild(dlg);
+
+      $('#closeSaasEditCompany').onclick = () => dlg.close();
+      $('#saasEditCompanyForm').onsubmit = async e => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const btn = form.querySelector('[type="submit"]');
+        const errEl = $('#saasEditCompanyError');
+        errEl.classList.add('hidden');
+        btn.disabled = true;
+        try {
+          const data = new FormData(form);
+          await apiPlatform('/companies/' + data.get('id'), {
+            method: 'PUT',
+            body: JSON.stringify({
+              name: data.get('name'),
+              country: data.get('country'),
+              email: data.get('email'),
+              planCode: data.get('planCode') || null,
+              subscriptionStatus: data.get('subscriptionStatus'),
+              paidThrough: data.get('paidThrough') || null
+            })
+          });
+          dlg.close();
+          showToast('Rentadora actualizada.');
+          await refreshSaasData();
+        } catch (err) {
+          errEl.textContent = err.message;
+          errEl.classList.remove('hidden');
+        } finally {
+          btn.disabled = false;
+        }
+      };
+    }
+
+    if (!$('#saasPlanDialog')) {
+      const dlg = document.createElement('dialog');
+      dlg.id = 'saasPlanDialog';
+      dlg.className = 'dialog';
+      dlg.innerHTML = `
+        <form id="saasPlanForm" class="dialog-body">
+          <div class="dialog-header">
+            <h2>Crear o editar plan</h2>
+            <button type="button" class="icon-button" id="closeSaasPlan">✕</button>
+          </div>
+          <label class="field"><span>Código único (ej. PRO, EMPRESARIAL)</span><input name="code" placeholder="PRO" required></label>
+          <label class="field"><span>Nombre visible</span><input name="name" placeholder="Plan Pro" required></label>
+          <label class="field"><span>Mensualidad (RD$)</span><input type="number" step="0.01" min="1" name="monthlyAmount" placeholder="8900" required></label>
+          <label class="field"><span>Flota sugerida (vehículos)</span><input type="number" min="1" name="suggestedVehicles" placeholder="100" required></label>
+          <p id="saasPlanError" class="form-error hidden"></p>
+          <div class="dialog-actions">
+            <button type="submit" class="button button-primary">Guardar plan</button>
+          </div>
+        </form>`;
+      document.body.appendChild(dlg);
+
+      $('#closeSaasPlan').onclick = () => dlg.close();
+      $('#saasPlanForm').onsubmit = async e => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const btn = form.querySelector('[type="submit"]');
+        const errEl = $('#saasPlanError');
+        errEl.classList.add('hidden');
+        btn.disabled = true;
+        try {
+          const data = new FormData(form);
+          await apiPlatform('/plans', {
+            method: 'POST',
+            body: JSON.stringify({
+              code: data.get('code'),
+              name: data.get('name'),
+              monthlyAmount: Number(data.get('monthlyAmount')),
+              suggestedVehicles: Number(data.get('suggestedVehicles'))
+            })
+          });
+          dlg.close();
+          showToast('Plan guardado en Neon.');
+          await refreshSaasData();
+        } catch (err) {
+          errEl.textContent = err.message;
+          errEl.classList.remove('hidden');
+        } finally {
+          btn.disabled = false;
+        }
+      };
+    }
+  }
+
+  function openEditCompany(companyId) {
+    ensureSaasModals();
+    const company = (lastOverview?.companies || []).find(c => String(c.id) === String(companyId));
+    if (!company) return;
+    const form = $('#saasEditCompanyForm');
+    form.reset();
+    form.elements.id.value = company.id;
+    form.elements.name.value = company.name || '';
+    form.elements.country.value = company.country || 'DO';
+    form.elements.email.value = company.email || company.ownerEmail || '';
+
+    const planSel = $('#saasEditPlanSelect');
+    planSel.replaceChildren(new Option('Sin plan', ''));
+    lastPlans.forEach(p => planSel.add(new Option(p.name + ' (' + money(p.monthlyAmount, 'DOP') + ')', p.code)));
+    planSel.value = company.planCode || '';
+
+    form.elements.subscriptionStatus.value = company.subscriptionStatus || 'ACTIVE';
+    form.elements.paidThrough.value = company.paidThrough || '';
+    $('#saasEditCompanyError').classList.add('hidden');
+    $('#saasEditCompanyDialog').showModal();
+  }
+
+  async function deleteSaasCompany(companyId) {
+    const company = (lastOverview?.companies || []).find(c => String(c.id) === String(companyId));
+    if (!company) return;
+    if (!confirm(`¿Seguro que deseas eliminar la rentadora "${company.name}"? Esta acción no se puede deshacer.`)) return;
+    try {
+      await apiPlatform('/companies/' + companyId, { method: 'DELETE' });
+      showToast('Rentadora eliminada.');
+      await refreshSaasData();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  }
+
   function renderGlobalOverview(overview) {
     if (!overview) return;
+    lastOverview = overview;
     const m = overview.metrics || {};
     const companies = overview.companies || [];
     const tickets = overview.tickets || [];
@@ -1742,7 +1898,7 @@ initialize();
     if ($('#platformContent')) {
       $('#platformContent').innerHTML = companies.length ? `
         <table class="data-table">
-          <thead><tr><th>Rentadora</th><th>País</th><th>Propietario</th><th>Flota</th><th>Plan</th><th>Mensualidad</th><th>Estado</th><th>Vigente hasta</th></tr></thead>
+          <thead><tr><th>Rentadora</th><th>País</th><th>Propietario</th><th>Flota</th><th>Plan</th><th>Mensualidad</th><th>Estado</th><th>Vigente hasta</th><th>Acciones</th></tr></thead>
           <tbody>
             ${companies.map(c => `
               <tr>
@@ -1754,125 +1910,160 @@ initialize();
                 <td>${c.monthlyAmount ? money(c.monthlyAmount, 'DOP') : '—'}</td>
                 <td><span class="commercial-chip">${escapeHtml(c.subscriptionStatus || 'SIN PLAN')}</span></td>
                 <td>${escapeHtml(c.paidThrough || '—')}</td>
+                <td>
+                  <div class="table-actions">
+                    <button type="button" class="text-button" data-saas-edit-company="${escapeHtml(c.id)}">Editar</button>
+                    <button type="button" class="text-button" style="color:#dc2626;" data-saas-delete-company="${escapeHtml(c.id)}">Eliminar</button>
+                  </div>
+                </td>
               </tr>`).join('')}
           </tbody>
         </table>` : '<p class="form-hint table-empty">Aún no hay rentadoras registradas en la plataforma.</p>';
-    }
+$$('[data-saas-edit-company]', $('#platformContent')).forEach(btn => {
+btn.onclick = () => openEditCompany(btn.dataset.saasEditCompany);
+});
+$$('[data-saas-delete-company]', $('#platformContent')).forEach(btn => {
+btn.onclick = () => deleteSaasCompany(btn.dataset.saasDeleteCompany);
+});
+}
+if ($('#platformChanges')) {
+$('#platformChanges').innerHTML = tickets.length ? tickets.map(t => `
 
-    if ($('#platformChanges')) {
-      $('#platformChanges').innerHTML = tickets.length ? tickets.map(t => `
-        <article class="change-card">
-          <div class="change-heading"><strong>${escapeHtml(t.title)}</strong><span class="platform-status">${escapeHtml(t.status)}</span></div>
-          <p class="form-hint">${escapeHtml(t.companyName)} · ${escapeHtml(t.category)}</p>
-          <p>${escapeHtml(t.description)}</p>
-          ${t.quoteAmount != null ? `<p><strong>Cotización: ${money(t.quoteAmount, 'DOP')}</strong></p>` : ''}
-        </article>`).join('') : '<p class="form-hint">No hay tickets globales registrados.</p>';
-    }
-  }
+${escapeHtml(t.title)}${escapeHtml(t.status)}
+\({escapeHtml(t.companyName)} · \){escapeHtml(t.category)}
+${escapeHtml(t.description)}
+${t.quoteAmount != null ? <p><strong>Cotización: ${money(t.quoteAmount, 'DOP')}</strong></p> : ''}
+`).join('') : 'No hay tickets globales registrados.';
+}
+}
+async function refreshSaasData() {
+if (!window.__isPlatformAdmin || !state.token) return;
+try {
+const [overview, commercial] = await Promise.all([
+apiPlatform('/overview'),
+apiPlatform('/commercial-requests')
+]);
+lastPlans = commercial.plans || [];
+renderGlobalOverview(overview);
+if ($('#commercialPlans')) {
+const plansHtml = lastPlans.map(plan => `
 
-  async function refreshSaasData() {
-    if (!window.__isPlatformAdmin || !state.token) return;
-    try {
-      const [overview, commercial] = await Promise.all([
-        apiPlatform('/overview'),
-        apiPlatform('/commercial-requests')
-      ]);
-      renderGlobalOverview(overview);
-      if ($('#commercialPlans') && Array.isArray(commercial.plans)) {
-        $('#commercialPlans').innerHTML = commercial.plans.map(plan => `
-          <article class="commercial-plan">
-            <strong>${escapeHtml(plan.name)}</strong>
-            <div class="commercial-price">${money(plan.monthlyAmount, 'DOP')} <small>/ mes</small></div>
-            <p>Flota sugerida hasta ${escapeHtml(plan.suggestedVehicles)} vehículos</p>
-          </article>`).join('');
-      }
-      setCommercialRequestPresentation(commercial.records || [], {
-        plans: commercial.plans || [],
-        onUpdate: async (id, payload) => {
-          const updated = await apiPlatform('/commercial-requests/' + id, {
-            method: 'PUT',
-            body: JSON.stringify(payload)
-          });
-          await refreshSaasData();
-          return updated;
-        }
-      });
-    } catch (err) {
-      console.error('Error cargando datos globales:', err);
-    }
-  }
-
-  function wireCompanyForm() {
-    if (wired) return;
-    const form = $('#companyDraftForm');
-    if (!form) return;
-    wired = true;
-
-    if (!form.elements.ownerPassword) {
-      const label = document.createElement('label');
-      label.className = 'field';
-      label.innerHTML = '<span>Contraseña inicial del propietario (mín. 8 caracteres)</span><input type="password" name="ownerPassword" minlength="8" placeholder="Ej. Rental2026*" required>';
-      const submitBtn = form.querySelector('[type="submit"]');
-      if (submitBtn) {
-        submitBtn.textContent = 'Crear rentadora en Neon';
-        submitBtn.parentElement.insertBefore(label, submitBtn);
-      } else {
-        form.appendChild(label);
-      }
-    }
-
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      const data = new FormData(form);
-      const statusEl = $('#companyDraftStatus');
-      const btn = form.querySelector('[type="submit"]');
-      const payload = {
-        companyName: String(data.get('companyName') || '').trim(),
-        country: String(data.get('country') || 'DO').trim().toUpperCase(),
-        ownerFullName: String(data.get('contactName') || '').trim(),
-        ownerEmail: String(data.get('contactEmail') || '').trim(),
-        ownerPassword: String(data.get('ownerPassword') || '').trim(),
-        planCode: String(data.get('planCode') || '').trim() || null,
-        paidThrough: String(data.get('paidThrough') || '').trim() || null
-      };
-
-      if (btn) btn.disabled = true;
-      if (statusEl) statusEl.textContent = 'Creando rentadora y credenciales en Neon…';
-      try {
-        const created = await apiPlatform('/companies', { method: 'POST', body: JSON.stringify(payload) });
-        $('#companyDraftText').value = [
-          'Rentadora creada en Rental',
-          'Rentadora: ' + created.name,
-          'País: ' + created.country,
-          'Propietario: ' + payload.ownerFullName,
-          'Correo de acceso: ' + created.ownerEmail,
-          'Contraseña temporal: ' + payload.ownerPassword,
-          'Plan: ' + (created.planCode || 'Sin plan'),
-          'Vigente hasta: ' + (created.paidThrough || 'Por definir')
-        ].join('\n');
-        ['#companyDraftResult', '#copyCompanyDraft'].forEach(id => $(id).classList.remove('hidden'));
-        if (statusEl) statusEl.textContent = '¡Rentadora registrada y activa en Neon!';
-        showToast('Rentadora creada correctamente.');
-        await refreshSaasData();
-      } catch (err) {
-        if (statusEl) statusEl.textContent = err.message || 'No se pudo crear la rentadora.';
-      } finally {
-        if (btn) btn.disabled = false;
-      }
-    }, true);
-  }
-
-  wireCompanyForm();
-  setInterval(() => {
-    if (window.__isPlatformAdmin && state.token && !$('#appScreen').classList.contains('hidden')) {
-      wireCompanyForm();
-      if (!window.__saasLoadedOnce) {
-        window.__saasLoadedOnce = true;
-        refreshSaasData();
-      }
-    } else {
-      window.__saasLoadedOnce = false;
-    }
-  }, 600);
+${escapeHtml(plan.name)} (${escapeHtml(plan.code)})
+${money(plan.monthlyAmount, 'DOP')} / mes
+Flota sugerida hasta ${escapeHtml(plan.suggestedVehicles)} vehículos
+Editar plan
+`).join('');
+$('#commercialPlans').innerHTML = plansHtml +  <article class="commercial-plan" style="display:flex;flex-direction:column;justify-content:center;align-items:center;border:1px dashed var(--teal);"> <button type="button" class="button button-primary" id="btnNewSaasPlan">＋ Nuevo Plan</button> </article>;
+const btnNew = $('#btnNewSaasPlan');
+if (btnNew) {
+btnNew.onclick = () => {
+ensureSaasModals();
+const f = $('#saasPlanForm');
+f.reset();
+f.elements.code.readOnly = false;
+$('#saasPlanError').classList.add('hidden');
+$('#saasPlanDialog').showModal();
+};
+}
+$$('[data-saas-edit-plan]', $('#commercialPlans')).forEach(btn => {
+btn.onclick = () => {
+ensureSaasModals();
+const plan = lastPlans.find(p => p.code === btn.dataset.saasEditPlan);
+if (!plan) return;
+const f = $('#saasPlanForm');
+f.reset();
+f.elements.code.value = plan.code;
+f.elements.code.readOnly = true;
+f.elements.name.value = plan.name;
+f.elements.monthlyAmount.value = plan.monthlyAmount;
+f.elements.suggestedVehicles.value = plan.suggestedVehicles;
+$('#saasPlanError').classList.add('hidden');
+$('#saasPlanDialog').showModal();
+};
+});
+}
+setCommercialRequestPresentation(commercial.records || [], {
+plans: lastPlans,
+onUpdate: async (id, payload) => {
+const updated = await apiPlatform('/commercial-requests/' + id, {
+method: 'PUT',
+body: JSON.stringify(payload)
+});
+await refreshSaasData();
+return updated;
+}
+});
+} catch (err) {
+console.error('Error cargando datos globales:', err);
+}
+}
+function wireCompanyForm() {
+if (wired) return;
+const form = $('#companyDraftForm');
+if (!form) return;
+wired = true;
+if (!form.elements.ownerPassword) {
+const label = document.createElement('label');
+label.className = 'field';
+label.innerHTML = 'Contraseña inicial del propietario (mín. 8 caracteres)';
+const submitBtn = form.querySelector('[type="submit"]');
+if (submitBtn) {
+submitBtn.textContent = 'Crear rentadora en Neon';
+submitBtn.parentElement.insertBefore(label, submitBtn);
+} else {
+form.appendChild(label);
+}
+}
+form.addEventListener('submit', async event => {
+event.preventDefault();
+event.stopImmediatePropagation();
+const data = new FormData(form);
+const statusEl = $('#companyDraftStatus');
+const btn = form.querySelector('[type="submit"]');
+const payload = {
+companyName: String(data.get('companyName') || '').trim(),
+country: String(data.get('country') || 'DO').trim().toUpperCase(),
+ownerFullName: String(data.get('contactName') || '').trim(),
+ownerEmail: String(data.get('contactEmail') || '').trim(),
+ownerPassword: String(data.get('ownerPassword') || '').trim(),
+planCode: String(data.get('planCode') || '').trim() || null,
+paidThrough: String(data.get('paidThrough') || '').trim() || null
+};
+if (btn) btn.disabled = true;
+if (statusEl) statusEl.textContent = 'Creando rentadora y credenciales en Neon…';
+try {
+const created = await apiPlatform('/companies', { method: 'POST', body: JSON.stringify(payload) });
+$('#companyDraftText').value = [
+'Rentadora creada en Rental',
+'Rentadora: ' + created.name,
+'País: ' + created.country,
+'Propietario: ' + payload.ownerFullName,
+'Correo de acceso: ' + created.ownerEmail,
+'Contraseña temporal: ' + payload.ownerPassword,
+'Plan: ' + (created.planCode || 'Sin plan'),
+'Vigente hasta: ' + (created.paidThrough || 'Por definir')
+].join('\n');
+['#companyDraftResult', '#copyCompanyDraft'].forEach(id => $(id).classList.remove('hidden'));
+if (statusEl) statusEl.textContent = '¡Rentadora registrada y activa en Neon!';
+showToast('Rentadora creada correctamente.');
+await refreshSaasData();
+} catch (err) {
+if (statusEl) statusEl.textContent = err.message || 'No se pudo crear la rentadora.';
+} finally {
+if (btn) btn.disabled = false;
+}
+}, true);
+}
+wireCompanyForm();
+setInterval(() => {
+if (window.__isPlatformAdmin && state.token && !$('#appScreen').classList.contains('hidden')) {
+wireCompanyForm();
+if (!window.__saasLoadedOnce) {
+window.__saasLoadedOnce = true;
+refreshSaasData();
+}
+} else {
+window.__saasLoadedOnce = false;
+}
+}, 600);
 })();
