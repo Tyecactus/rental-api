@@ -200,6 +200,7 @@
             <button type="button" data-commercial-go="summary" aria-pressed="true">Resumen</button>
             <button type="button" data-commercial-go="requests" aria-pressed="false">Solicitudes</button>
             <button type="button" data-commercial-go="companies" aria-pressed="false">Rentadoras y planes</button>
+            <button type="button" data-commercial-go="finance" aria-pressed="false">Finanzas</button>
             <button type="button" data-commercial-go="tickets" aria-pressed="false">Tickets</button>
           </nav>
           <div data-commercial-panel="summary">
@@ -212,7 +213,7 @@
           </div>
           <div class="platform-dashboard-grid">
             <section class="panel dashboard-revenue" id="platformRevenuePanel">
-              <div class="operations-heading"><div><span class="eyebrow">SUSCRIPCIONES</span><h2>Ingresos mensuales</h2><p>Pagos registrados durante los últimos 6 meses.</p></div></div>
+              <div class="operations-heading"><div><span class="eyebrow">SUSCRIPCIONES</span><h2>Ingresos mensuales</h2><p>Pagos registrados durante los últimos 6 meses.</p></div><button type="button" class="text-button" data-commercial-go="finance">Ver finanzas →</button></div>
               <div id="platformRevenueChart" class="platform-revenue-chart" aria-live="polite">Cargando ingresos…</div>
             </section>
             <section class="panel dashboard-attention">
@@ -241,6 +242,28 @@
               <select id="platformFilter" aria-label="Filtrar por estado"><option value="">Todos los estados</option><option value="ACTIVE">Activas</option><option value="DUE">Por vencer</option><option value="OVERDUE">Vencidas</option><option value="TRIAL">En prueba</option><option value="PAUSED">Pausadas</option><option value="CANCELLED">Canceladas</option><option value="NONE">Sin configurar</option></select></div>
             <div id="platformContent" class="table-wrap"></div><p class="form-hint" id="platformCount"></p>
           </section>
+          <section class="panel list-panel hidden finance-panel" data-commercial-panel="finance">
+            <div class="panel-heading"><div><h2>Finanzas de la plataforma</h2><p>Pagos de suscripción registrados en pesos dominicanos.</p></div>
+              <button type="button" class="button button-primary" id="financeNewPayment">＋ Registrar pago</button></div>
+            <div class="finance-body">
+              <form id="financeFilters" class="finance-filters">
+                <label>Desde <input type="date" name="from" required></label>
+                <label>Hasta <input type="date" name="until" required></label>
+                <label>Rentadora <select name="companyId"><option value="">Todas</option></select></label>
+                <label>Método <select name="method"><option value="">Todos</option><option value="CASH">Efectivo</option><option value="CARD">Tarjeta</option><option value="TRANSFER">Transferencia</option><option value="OTHER">Otro</option></select></label>
+                <button class="button button-quiet" type="submit">Filtrar</button>
+              </form>
+              <div class="finance-totals" aria-live="polite">
+                <article><small>Total del período</small><strong id="financeTotal">—</strong></article>
+                <article><small>Pagos registrados</small><strong id="financeCount">—</strong></article>
+              </div>
+              <div id="financeMethods" class="finance-methods"></div>
+              <h3>Historial de pagos</h3>
+              <p id="financeMessage" class="form-hint" role="status"></p>
+              <div class="table-wrap"><table class="data-table"><thead><tr><th>Fecha</th><th>Rentadora</th><th>Importe</th><th>Método</th><th>Vigencia hasta</th><th>Nota</th></tr></thead><tbody id="financeRows"></tbody></table></div>
+              <div class="finance-pagination"><button type="button" class="button button-quiet" id="financePrev">Anterior</button><span id="financePage"></span><button type="button" class="button button-quiet" id="financeNext">Siguiente</button></div>
+            </div>
+          </section>
           <section class="panel list-panel hidden" data-commercial-panel="tickets"><div class="panel-heading"><div><h2>Tickets</h2><p>Seguimiento de las empresas administradas por esta cuenta.</p></div></div>
             <div id="ticketBreakdown" class="commercial-breakdown"></div>
             <div class="platform-filters"><input id="platformTicketSearch" type="search" placeholder="Buscar ticket o rentadora" aria-label="Buscar tickets">
@@ -251,6 +274,23 @@
       </div>
     </main>
   </div>
+
+  <dialog id="financePaymentDialog" class="form-dialog">
+    <form id="financePaymentForm" class="dialog-form">
+      <div class="dialog-heading"><div><span class="eyebrow">FINANZAS</span><h2>Registrar pago de suscripción</h2></div><button class="dialog-close" type="button" id="financeClose" aria-label="Cerrar">×</button></div>
+      <p class="form-hint">Registra un pago ya recibido. Este formulario no realiza cobros.</p>
+      <div class="form-grid finance-form-fields">
+        <label class="field-wide">Rentadora <select name="companyId" required><option value="">Selecciona una rentadora</option></select></label>
+        <label>Importe en DOP <input name="amount" type="number" min="0.01" max="9999999999.99" step="0.01" required></label>
+        <label>Fecha de pago <input name="paidOn" type="date" required></label>
+        <label>Método <select name="method" required><option value="">Selecciona un método</option><option value="CASH">Efectivo</option><option value="CARD">Tarjeta</option><option value="TRANSFER">Transferencia</option><option value="OTHER">Otro</option></select></label>
+        <label>Vigencia hasta <input name="coversThrough" type="date" required></label>
+        <label class="field-wide">Nota opcional <textarea name="note" maxlength="1000" rows="3" placeholder="Referencia o detalle del pago"></textarea></label>
+      </div>
+      <p id="financeFormError" class="inline-alert hidden" role="alert"></p>
+      <div class="dialog-actions"><button type="button" class="button button-quiet" id="financeCancel">Cancelar</button><button type="submit" class="button button-primary" id="financeSave">Guardar pago</button></div>
+    </form>
+  </dialog>
 
   <dialog id="companyDraftDialog" class="form-dialog"><form id="companyDraftForm" class="dialog-form">
     <div class="dialog-heading"><div><span class="eyebrow">GESTIÓN COMERCIAL</span><h2>Preparar nueva rentadora</h2></div><button type="button" class="dialog-close" id="closeCompanyDraft" aria-label="Cerrar">×</button></div>

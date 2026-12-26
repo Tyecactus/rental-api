@@ -1,7 +1,10 @@
 package com.rental.api.subscription;
 
+import java.math.BigDecimal;
 import java.sql.Date;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -60,21 +63,48 @@ public class SubscriptionService {
 
     @Transactional
     public SubscriptionOverview recordPayment(UUID companyId, SubscriptionPaymentRequest request) {
+        return recordPaymentInternal(companyId, UUID.randomUUID(), request);
+    }
+
+    @Transactional
+    public SubscriptionOverview recordPayment(UUID companyId, UUID paymentId, SubscriptionPaymentRequest request) {
+        return recordPaymentInternal(companyId, paymentId, request);
+    }
+
+    private SubscriptionOverview recordPaymentInternal(UUID companyId, UUID paymentId, SubscriptionPaymentRequest request) {
         var statuses = jdbc.query("select status from company_subscriptions where company_id=? for update",
                 (rs, row) -> SubscriptionStatus.valueOf(rs.getString("status")), companyId);
         if (statuses.isEmpty()) throw new ResourceNotFoundException("Primero configura la suscripción");
+        String note = request.note() == null || request.note().isBlank() ? null : request.note().trim();
+        var existing = jdbc.query("""
+                select company_id, amount, paid_on, covers_through, method, note
+                from subscription_payments where id=?
+                """, (rs, row) -> new ExistingPayment(rs.getObject("company_id", UUID.class),
+                rs.getBigDecimal("amount"), rs.getObject("paid_on", LocalDate.class),
+                rs.getObject("covers_through", LocalDate.class), rs.getString("method"), rs.getString("note")), paymentId);
+        if (!existing.isEmpty()) {
+            var payment = existing.getFirst();
+            if (!payment.companyId().equals(companyId) || payment.amount().compareTo(request.amount()) != 0
+                    || !payment.paidOn().equals(request.paidOn()) || !payment.coversThrough().equals(request.coversThrough())
+                    || !payment.method().equals(request.method().name()) || !Objects.equals(payment.note(), note)) {
+                throw new ResourceConflictException("La referencia de pago ya corresponde a otro registro");
+            }
+            return overview(companyId);
+        }
         if (statuses.getFirst() == SubscriptionStatus.CANCELLED || statuses.getFirst() == SubscriptionStatus.PAUSED) {
             throw new ResourceConflictException("Reactiva la suscripción antes de registrar un pago");
         }
-        if (request.paidOn().isAfter(LocalDate.now()) || request.coversThrough().isBefore(request.paidOn())) {
+        if (request.paidOn().isAfter(LocalDate.now(ZoneId.of("America/Santo_Domingo"))) || request.coversThrough().isBefore(request.paidOn())) {
             throw new InvalidRequestException("Revisa las fechas del pago y del periodo cubierto");
         }
-        String note = request.note() == null || request.note().isBlank() ? null : request.note().trim();
         jdbc.update("insert into subscription_payments (id, company_id, amount, paid_on, covers_through, method, note) "
-                        + "values (?,?,?,?,?,?,?)", UUID.randomUUID(), companyId, request.amount(),
+                        + "values (?,?,?,?,?,?,?)", paymentId, companyId, request.amount(),
                 Date.valueOf(request.paidOn()), Date.valueOf(request.coversThrough()), request.method().name(), note);
         jdbc.update("update company_subscriptions set status='ACTIVE', paid_through=greatest(paid_through, ?), "
                 + "updated_at=current_timestamp where company_id=?", Date.valueOf(request.coversThrough()), companyId);
         return overview(companyId);
     }
+
+    private record ExistingPayment(UUID companyId, BigDecimal amount, LocalDate paidOn, LocalDate coversThrough,
+            String method, String note) {}
 }
