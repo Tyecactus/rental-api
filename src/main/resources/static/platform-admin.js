@@ -34,9 +34,7 @@
         ...(options.headers || {})
       }
     });
-    if (!res.ok) {
-      throw new Error(`Error ${res.status} en ${path}`);
-    }
+    if (!res.ok) throw new Error(`Error ${res.status} en ${path}`);
     return res.json();
   }
 
@@ -51,19 +49,24 @@
     `;
     document.body.appendChild(bar);
 
-    document.getElementById('btn-ws-platform').onclick = () => {
-      if (typeof openWorkspacePresentation === 'function') openWorkspacePresentation('platform');
-      loadPlatformData();
+    document.getElementById('btn-ws-platform').onclick = async () => {
+      if (typeof window.openWorkspacePresentation === 'function') {
+        window.openWorkspacePresentation('platform');
+      }
+      await loadPlatformData();
     };
     document.getElementById('btn-ws-company').onclick = () => {
-      if (typeof openWorkspacePresentation === 'function') openWorkspacePresentation('company');
+      if (typeof window.openWorkspacePresentation === 'function') {
+        window.openWorkspacePresentation('company');
+      }
     };
   }
 
   function hidePlatformElementsForRegularUsers() {
+    window.__isPlatformAdmin = false;
     const switcher = document.getElementById('saas-workspace-switcher');
     if (switcher) switcher.remove();
-    document.querySelectorAll('[data-view="platform"], [href="#platform"]').forEach(el => {
+    document.querySelectorAll('[data-view="platform"], [data-option-view="platform"]').forEach(el => {
       el.style.display = 'none';
     });
   }
@@ -77,15 +80,14 @@
 
       window.__platformOverview = overview;
 
-      if (typeof setCommercialRequestPresentation === 'function') {
-        setCommercialRequestPresentation(commercial.records || [], {
+      if (typeof window.setCommercialRequestPresentation === 'function') {
+        window.setCommercialRequestPresentation(commercial.records || [], {
           plans: commercial.plans || [],
           onUpdate: async (id, payload) => {
-            const updated = await apiPlatform(`/commercial-requests/${id}`, {
+            return await apiPlatform(`/commercial-requests/${id}`, {
               method: 'PUT',
               body: JSON.stringify(payload)
             });
-            return updated;
           }
         });
       }
@@ -105,30 +107,35 @@
       return;
     }
 
+    const appScreen = document.getElementById('appScreen');
+    const isVisible = appScreen && !appScreen.classList.contains('hidden');
+    if (!isVisible) return;
+
     if (token === lastToken && globalInitialized) return;
     lastToken = token;
 
     const payload = decodeJwtPayload(token);
     const isAdmin = Boolean(payload && payload.isPlatformAdmin === true);
+    window.__isPlatformAdmin = isAdmin;
 
     if (isAdmin) {
       globalInitialized = true;
       ensureWorkspaceSwitcher();
-      setTimeout(() => {
-        if (typeof openWorkspacePresentation === 'function') {
-          openWorkspacePresentation('platform');
+      setTimeout(async () => {
+        if (typeof window.openWorkspacePresentation === 'function') {
+          window.openWorkspacePresentation('platform');
         }
-        loadPlatformData();
-      }, 250);
+        await loadPlatformData();
+      }, 400);
     } else {
       globalInitialized = true;
       hidePlatformElementsForRegularUsers();
-      if (typeof openWorkspacePresentation === 'function') {
-        openWorkspacePresentation('company');
+      if (typeof window.openWorkspacePresentation === 'function') {
+        window.openWorkspacePresentation('company');
       }
     }
   }
 
   window.addEventListener('DOMContentLoaded', evaluateSession);
-  setInterval(evaluateSession, 1000);
+  setInterval(evaluateSession, 800);
 })();

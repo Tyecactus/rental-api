@@ -600,7 +600,7 @@ function selectedOption(form,name) { return form.elements.namedItem(name).value;
 function showView(view) {
   if (view === 'settings' && state.role !== 'OWNER') return;
   if (view === 'changes' && !['OWNER','ADMIN'].includes(state.role)) return;
-  if (view === 'platform' && !state.companies.some(company => ['OWNER','ADMIN'].includes(company.role))) return;
+  if (view === 'platform' && !window.__isPlatformAdmin && !state.companies.some(company => ['OWNER','ADMIN'].includes(company.role))) return;
   $('#appScreen').classList.toggle('platform-workspace', view === 'platform');
   $$('.view').forEach(item => item.classList.toggle('active',item.id===`view-${view}`));
   $$('.nav-item').forEach(item => item.classList.toggle('active',item.dataset.view===view ||
@@ -672,6 +672,10 @@ function setCommercialRequestPresentation(records, {plans = [], onUpdate = null}
   };
   renderCommercialRequestPresentation();
 }
+window.openWorkspacePresentation = openWorkspacePresentation;
+window.setCommercialRequestPresentation = setCommercialRequestPresentation;
+window.__originalLoadPlatform = typeof loadPlatform === 'function' ? loadPlatform : null;
+
 function renderCommercialRequestPresentation() {
   const {records, plans} = commercialPresentation;
   const notice = $('#commercialRequestNotice'), rows = $('#commercialRequestRows');
