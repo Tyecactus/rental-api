@@ -3,15 +3,17 @@ package com.rental.api.platform;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,71 +25,49 @@ import org.springframework.web.server.ResponseStatusException;
 public class PlatformController {
 
     private final JdbcTemplate jdbc;
+    private final PasswordEncoder passwordEncoder;
 
-    public PlatformController(JdbcTemplate jdbc) {
+    public PlatformController(JdbcTemplate jdbc, PasswordEncoder passwordEncoder) {
         this.jdbc = jdbc;
+        this.passwordEncoder = passwordEncoder;
     }
 
+    // 1. Resumen global, todas las rentadoras y todos los tickets
     @GetMapping("/overview")
     public Map<String, Object> overview() {
-        var plans = jdbc.query(
-                "SELECT code, name, monthly_amount, suggested_vehicles FROM platform_plans ORDER BY monthly_amount ASC",
-                (rs, row) -> new PlanItem(
-                        rs.getString("code"),
-                        rs.getString("name"),
-                        rs.getBigDecimal("monthly_amount"),
-                        rs.getInt("suggested_vehicles")
-                ));
+        long totalCompanies = jdbc.queryForObject("SELECT COUNT(*) FROM companies", Long.class);
+        long activeVehicles = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM vehicles WHERE operational_status = 'ACTIVE'", Long.class);
+        long openTickets = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM company_change_requests WHERE status NOT IN ('COMPLETED', 'DECLINED')", Long.class);
+        BigDecimal subscriptionRevenue = jdbc.queryForObject(
+                "SELECT COALESCE(SUM(amount), 0) FROM subscription_payments", BigDecimal.class);
+        BigDecimal commercialRevenue = jdbc.queryForObject(
+                "SELECT COALESCE(SUM(amount_received), 0) FROM commercial_requests WHERE amount_received IS NOT NULL", BigDecimal.class);
 
         var companies = jdbc.query("""
-                SELECT c.id, c.name, c.country, c.email,
-                       (SELECT COUNT(*) FROM vehicles v WHERE v.company_id = c.id AND v.operational_status = 'ACTIVE') AS vehicle_count,
-                       (SELECT COUNT(*) FROM reservations r WHERE r.company_id = c.id AND r.archived_at IS NULL) AS reservation_count,
+                SELECT c.id, c.name, c.country, c.email, c.created_at,
+                       (SELECT u.email FROM company_memberships cm
+                        JOIN users u ON u.id = cm.user_id
+                        WHERE cm.company_id = c.id AND cm.role = 'OWNER' AND cm.status = 'ACTIVE'
+                        ORDER BY cm.created_at LIMIT 1) AS owner_email,
+                       (SELECT COUNT(*) FROM vehicles v WHERE v.company_id = c.id AND v.operational_status <> 'INACTIVE') AS vehicle_count,
                        cs.plan_code, cs.monthly_amount, cs.status AS subscription_status, cs.paid_through
                 FROM companies c
                 LEFT JOIN company_subscriptions cs ON cs.company_id = c.id
                 ORDER BY c.created_at DESC
-                """, (rs, row) -> {
-            UUID companyId = rs.getObject("id", UUID.class);
-            String subStatus = rs.getString("subscription_status");
-            LocalDate paidThrough = rs.getObject("paid_through", LocalDate.class);
-
-            SubscriptionItem sub = null;
-            if (subStatus != null && paidThrough != null) {
-                boolean overdue = "ACTIVE".equals(subStatus) && paidThrough.isBefore(LocalDate.now());
-                sub = new SubscriptionItem(
-                        rs.getString("plan_code"),
-                        rs.getBigDecimal("monthly_amount"),
-                        subStatus,
-                        paidThrough,
-                        overdue
-                );
-            }
-
-            var payments = jdbc.query("""
-                    SELECT id, amount, paid_on, covers_through, method, note
-                    FROM subscription_payments
-                    WHERE company_id = ?
-                    ORDER BY paid_on DESC, created_at DESC
-                    """, (prs, prow) -> new PaymentItem(
-                    prs.getObject("id", UUID.class),
-                    prs.getBigDecimal("amount"),
-                    prs.getObject("paid_on", LocalDate.class),
-                    prs.getObject("covers_through", LocalDate.class),
-                    prs.getString("method"),
-                    prs.getString("note")
-            ), companyId);
-
-            return new CompanyGlobalItem(
-                    companyId,
-                    rs.getString("name"),
-                    rs.getString("country"),
-                    rs.getInt("vehicle_count"),
-                    rs.getInt("reservation_count"),
-                    sub,
-                    payments
-            );
-        });
+                """, (rs, row) -> new CompanyGlobalItem(
+                rs.getObject("id", UUID.class),
+                rs.getString("name"),
+                rs.getString("country"),
+                rs.getString("email"),
+                rs.getString("owner_email"),
+                rs.getInt("vehicle_count"),
+                rs.getString("plan_code"),
+                rs.getBigDecimal("monthly_amount"),
+                rs.getString("subscription_status"),
+                rs.getObject("paid_through", LocalDate.class)
+        ));
 
         var tickets = jdbc.query("""
                 SELECT r.id, r.company_id, c.name AS company_name, r.category, r.title,
@@ -95,48 +75,120 @@ public class PlatformController {
                 FROM company_change_requests r
                 JOIN companies c ON c.id = r.company_id
                 ORDER BY r.created_at DESC
-                """, (rs, row) -> {
-            UUID ticketId = rs.getObject("id", UUID.class);
-            var events = jdbc.query("""
-                    SELECT status, note, created_at
-                    FROM company_change_events
-                    WHERE request_id = ?
-                    ORDER BY created_at ASC
-                    """, (ers, erow) -> new TicketEventItem(
-                    ers.getString("status"),
-                    ers.getString("note"),
-                    ers.getObject("created_at", OffsetDateTime.class)
-            ), ticketId);
-
-            return new TicketGlobalItem(
-                    ticketId,
-                    rs.getObject("company_id", UUID.class),
-                    rs.getString("company_name"),
-                    rs.getString("category"),
-                    rs.getString("title"),
-                    rs.getString("description"),
-                    rs.getString("status"),
-                    rs.getBigDecimal("quote_amount"),
-                    rs.getString("quote_notes"),
-                    rs.getObject("created_at", OffsetDateTime.class),
-                    rs.getObject("updated_at", OffsetDateTime.class),
-                    events
-            );
-        });
-
-        BigDecimal subscriptionRevenue = jdbc.queryForObject(
-                "SELECT COALESCE(SUM(amount), 0) FROM subscription_payments", BigDecimal.class);
-        BigDecimal commercialRevenue = jdbc.queryForObject(
-                "SELECT COALESCE(SUM(amount_received), 0) FROM commercial_requests WHERE amount_received IS NOT NULL", BigDecimal.class);
+                """, (rs, row) -> new TicketGlobalItem(
+                rs.getObject("id", UUID.class),
+                rs.getObject("company_id", UUID.class),
+                rs.getString("company_name"),
+                rs.getString("category"),
+                rs.getString("title"),
+                rs.getString("description"),
+                rs.getString("status"),
+                rs.getBigDecimal("quote_amount"),
+                rs.getString("quote_notes"),
+                rs.getObject("created_at", OffsetDateTime.class),
+                rs.getObject("updated_at", OffsetDateTime.class)
+        ));
 
         return Map.of(
-                "plans", plans,
+                "metrics", Map.of(
+                        "totalCompanies", totalCompanies,
+                        "activeVehicles", activeVehicles,
+                        "openTickets", openTickets,
+                        "subscriptionRevenue", subscriptionRevenue,
+                        "commercialRevenue", commercialRevenue,
+                        "totalBalance", subscriptionRevenue.add(commercialRevenue)
+                ),
                 "companies", companies,
-                "tickets", tickets,
-                "totalBalance", subscriptionRevenue.add(commercialRevenue)
+                "tickets", tickets
         );
     }
 
+    // 2. Crear nueva rentadora, usuario propietario, membresía OWNER y plan inicial en Neon
+    @PostMapping("/companies")
+    @Transactional
+    public CompanyGlobalItem createCompany(@RequestBody CreateCompanyRequest body) {
+        if (body.companyName() == null || body.companyName().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El nombre de la rentadora es obligatorio");
+        }
+        if (body.ownerFullName() == null || body.ownerFullName().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El nombre del propietario es obligatorio");
+        }
+        if (body.ownerEmail() == null || body.ownerEmail().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El correo del propietario es obligatorio");
+        }
+
+        String companyName = body.companyName().trim();
+        String country = (body.country() == null || body.country().isBlank())
+                ? "DO"
+                : body.country().trim().toUpperCase(Locale.ROOT);
+        String ownerName = body.ownerFullName().trim();
+        String ownerEmail = body.ownerEmail().trim().toLowerCase(Locale.ROOT);
+
+        var existingUsers = jdbc.query(
+                "SELECT id FROM users WHERE lower(email) = ?",
+                (rs, row) -> rs.getObject("id", UUID.class),
+                ownerEmail
+        );
+
+        UUID userId;
+        if (existingUsers.isEmpty()) {
+            if (body.ownerPassword() == null || body.ownerPassword().trim().length() < 8) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "La contraseña inicial debe tener al menos 8 caracteres para un usuario nuevo");
+            }
+            userId = UUID.randomUUID();
+            jdbc.update(
+                    "INSERT INTO users (id, email, password_hash, full_name, is_platform_admin) VALUES (?, ?, ?, ?, false)",
+                    userId, ownerEmail, passwordEncoder.encode(body.ownerPassword().trim()), ownerName
+            );
+        } else {
+            userId = existingUsers.getFirst();
+        }
+
+        UUID companyId = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO companies (id, name, email, country) VALUES (?, ?, ?, ?)",
+                companyId, companyName, ownerEmail, country
+        );
+
+        jdbc.update(
+                "INSERT INTO company_memberships (company_id, user_id, role, status) VALUES (?, ?, 'OWNER', 'ACTIVE')",
+                companyId, userId
+        );
+
+        String planCode = (body.planCode() == null || body.planCode().isBlank())
+                ? null
+                : body.planCode().trim().toUpperCase(Locale.ROOT);
+        BigDecimal monthlyAmount = null;
+        String subscriptionStatus = null;
+        LocalDate paidThrough = null;
+
+        if (planCode != null) {
+            var plans = jdbc.query(
+                    "SELECT monthly_amount FROM platform_plans WHERE code = ?",
+                    (rs, row) -> rs.getBigDecimal("monthly_amount"),
+                    planCode
+            );
+            if (plans.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Plan inválido: " + planCode);
+            }
+            monthlyAmount = plans.getFirst();
+            subscriptionStatus = "ACTIVE";
+            paidThrough = body.paidThrough() != null ? body.paidThrough() : LocalDate.now().plusDays(30);
+
+            jdbc.update("""
+                    INSERT INTO company_subscriptions (company_id, plan_code, monthly_amount, status, paid_through)
+                    VALUES (?, ?, ?, ?, ?)
+                    """, companyId, planCode, monthlyAmount, subscriptionStatus, paidThrough);
+        }
+
+        return new CompanyGlobalItem(
+                companyId, companyName, country, ownerEmail, ownerEmail,
+                0, planCode, monthlyAmount, subscriptionStatus, paidThrough
+        );
+    }
+
+    // 3. Consultar solicitudes comerciales y planes reales
     @GetMapping("/commercial-requests")
     public Map<String, Object> commercialRequests() {
         var plans = jdbc.query(
@@ -158,75 +210,108 @@ public class PlatformController {
         return Map.of("plans", plans, "records", records);
     }
 
+    // 4. Guardar seguimiento comercial y devolver el registro actualizado
     @PutMapping("/commercial-requests/{id}")
     @Transactional
     public CommercialRequestItem updateCommercialRequest(
             @PathVariable UUID id,
             @RequestBody CommercialRequestUpdate body) {
-        String status = body.status() == null ? "REQUESTED" : body.status().trim().toUpperCase();
-        String planCode = (body.planCode() == null || body.planCode().isBlank()) ? null : body.planCode().trim().toUpperCase();
-        String note = (body.note() == null || body.note().isBlank()) ? null : body.note().trim();
-
-        int updated = jdbc.update("""
-                UPDATE commercial_requests
-                SET plan_code = ?,
-                    status = ?,
-                    amount_received = ?,
-                    paid_on = ?,
-                    paid_through = ?,
-                    note = ?,
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE id = ?
-                """,
-                planCode, status, body.amountReceived(), body.paidOn(), body.paidThrough(), note, id);
-
-        if (updated == 0) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Solicitud comercial no encontrada");
-        }
-
-        jdbc.update("""
-                INSERT INTO commercial_request_events (id, request_id, status, note)
-                VALUES (?, ?, ?, ?)
-                """, UUID.randomUUID(), id, status, note);
-
-        return jdbc.queryForObject("""
-                SELECT id, company_name, contact_name, phone, email, plan_code,
-                       status, amount_received, paid_on, paid_through, note, created_at, updated_at
-                FROM commercial_requests
-                WHERE id = ?
-                """, (rs, row) -> mapCommercialRequest(rs), id);
-    }
-
-    private CommercialRequestItem mapCommercialRequest(java.sql.ResultSet rs) throws java.sql.SQLException {
-        return new CommercialRequestItem(
-                rs.getObject("id", UUID.class),
-                rs.getString("company_name"),
-                rs.getString("contact_name"),
-                rs.getString("phone"),
-                rs.getString("email"),
-                rs.getString("plan_code"),
-                rs.getString("status"),
-                rs.getBigDecimal("amount_received"),
-                rs.getObject("paid_on", LocalDate.class),
-                rs.getObject("paid_through", LocalDate.class),
-                rs.getString("note"),
-                rs.getObject("created_at", OffsetDateTime.class),
-                rs.getObject("updated_at", OffsetDateTime.class)
-        );
-    }
-
-    public record PlanItem(String code, String name, BigDecimal monthlyAmount, int suggestedVehicles) {}
-    public record SubscriptionItem(String planCode, BigDecimal monthlyAmount, String status, LocalDate paidThrough, boolean overdue) {}
-    public record PaymentItem(UUID id, BigDecimal amount, LocalDate paidOn, LocalDate coversThrough, String method, String note) {}
-    public record CompanyGlobalItem(UUID id, String name, String country, int vehicleCount, int reservationCount,
-                                    SubscriptionItem subscription, List<PaymentItem> payments) {}
-    public record TicketEventItem(String status, String note, OffsetDateTime createdAt) {}
-public record TicketGlobalItem(UUID id, UUID companyId, String companyName, String category, String title,
+String status = body.status() == null ? "REQUESTED" : body.status().trim().toUpperCase(Locale.ROOT);
+String planCode = (body.planCode() == null || body.planCode().isBlank())
+? null
+: body.planCode().trim().toUpperCase(Locale.ROOT);
+String note = (body.note() == null || body.note().isBlank()) ? null : body.note().trim();
+int updated = jdbc.update("""
+UPDATE commercial_requests
+SET plan_code = ?,
+status = ?,
+amount_received = ?,
+paid_on = ?,
+paid_through = ?,
+note = ?,
+updated_at = CURRENT_TIMESTAMP
+WHERE id = ?
+""",
+planCode, status, body.amountReceived(), body.paidOn(), body.paidThrough(), note, id);
+if (updated == 0) {
+throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Solicitud comercial no encontrada");
+}
+jdbc.update("""
+INSERT INTO commercial_request_events (id, request_id, status, note)
+VALUES (?, ?, ?, ?)
+""", UUID.randomUUID(), id, status, note);
+return jdbc.queryForObject("""
+SELECT id, company_name, contact_name, phone, email, plan_code,
+status, amount_received, paid_on, paid_through, note, created_at, updated_at
+FROM commercial_requests
+WHERE id = ?
+""", (rs, row) -> mapCommercialRequest(rs), id);
+}
+// 5. Gestionar tickets globales desde el panel web
+@PostMapping("/tickets/{id}/status")
+@Transactional
+public Map<String, Object> updateTicket(
+@PathVariable UUID id,
+@RequestBody TicketActionRequest body) {
+String status = body.status().trim().toUpperCase(Locale.ROOT);
+String note = (body.note() == null || body.note().isBlank()) ? null : body.note().trim();
+int updated = jdbc.update("""
+UPDATE company_change_requests
+SET status = ?,
+quote_amount = COALESCE(?, quote_amount),
+quote_notes = COALESCE(?, quote_notes),
+updated_at = CURRENT_TIMESTAMP
+WHERE id = ?
+""", status, body.quoteAmount(), note, id);
+if (updated == 0) {
+throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket no encontrado");
+}
+jdbc.update("""
+INSERT INTO company_change_events (id, request_id, status, note)
+VALUES (?, ?, ?, ?)
+""", UUID.randomUUID(), id, status, note);
+return Map.of("id", id, "status", status);
+}
+private CommercialRequestItem mapCommercialRequest(java.sql.ResultSet rs) throws java.sql.SQLException {
+return new CommercialRequestItem(
+rs.getObject("id", UUID.class),
+rs.getString("company_name"),
+rs.getString("contact_name"),
+rs.getString("phone"),
+rs.getString("email"),
+rs.getString("plan_code"),
+rs.getString("status"),
+rs.getBigDecimal("amount_received"),
+rs.getObject("paid_on", LocalDate.class),
+rs.getObject("paid_through", LocalDate.class),
+rs.getString("note"),
+rs.getObject("created_at", OffsetDateTime.class),
+rs.getObject("updated_at", OffsetDateTime.class)
+);
+}
+public record CreateCompanyRequest(
+String companyName,
+String country,
+String ownerFullName,
+String ownerEmail,
+String ownerPassword,
+String planCode,
+LocalDate paidThrough) {}
+public record CompanyGlobalItem(
+UUID id, String name, String country, String email, String ownerEmail,
+int vehicleCount, String planCode, BigDecimal monthlyAmount,
+String subscriptionStatus, LocalDate paidThrough) {}
+public record TicketGlobalItem(
+UUID id, UUID companyId, String companyName, String category, String title,
 String description, String status, BigDecimal quoteAmount, String quoteNotes,
-OffsetDateTime createdAt, OffsetDateTime updatedAt, List events) {}
-public record CommercialRequestItem(UUID id, String companyName, String contactName, String phone, String email,
+OffsetDateTime createdAt, OffsetDateTime updatedAt) {}
+public record PlanItem(String code, String name, BigDecimal monthlyAmount, int suggestedVehicles) {}
+public record CommercialRequestItem(
+UUID id, String companyName, String contactName, String phone, String email,
 String planCode, String status, BigDecimal amountReceived, LocalDate paidOn,
 LocalDate paidThrough, String note, OffsetDateTime createdAt, OffsetDateTime updatedAt) {}
-public record CommercialRequestUpdate(String planCode, String status, BigDecimal amountReceived,
+public record CommercialRequestUpdate(
+String planCode, String status, BigDecimal amountReceived,
 LocalDate paidOn, LocalDate paidThrough, String note) {}
+public record TicketActionRequest(String status, BigDecimal quoteAmount, String note) {}
 }

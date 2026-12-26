@@ -225,7 +225,8 @@
           <section class="panel list-panel hidden" data-commercial-panel="companies"><div class="panel-heading"><div><h2>Planes disponibles</h2><p>Mensualidades y tamaño de flota sugerido.</p></div></div>
             <div id="commercialPlans" class="commercial-plans"></div>
           </section>
-          <section class="panel list-panel hidden" data-commercial-panel="companies"><div class="panel-heading"><div><h2>Rentadoras y planes</h2><p>Consulta vigencias y registra pagos desde la ficha de cada empresa.</p></div></div>
+          <section class="panel list-panel hidden" data-commercial-panel="companies"><div class="panel-heading"><div><h2>Rentadoras y planes</h2><p>Consulta vigencias y registra pagos desde la ficha de cada empresa.</p></div>
+            <button type="button" class="button button-primary" id="prepareCompany">Preparar nueva rentadora</button></div>
             <div class="platform-filters"><input id="platformSearch" type="search" placeholder="Buscar rentadora o plan" aria-label="Buscar rentadora o plan">
               <select id="platformFilter" aria-label="Filtrar por estado"><option value="">Todos los estados</option><option value="ACTIVE">Activas</option><option value="DUE">Por vencer</option><option value="OVERDUE">Vencidas</option><option value="TRIAL">En prueba</option><option value="PAUSED">Pausadas</option><option value="CANCELLED">Canceladas</option><option value="NONE">Sin configurar</option></select></div>
             <div id="platformContent" class="table-wrap"></div><p class="form-hint" id="platformCount"></p>
@@ -240,6 +241,21 @@
       </div>
     </main>
   </div>
+
+  <dialog id="companyDraftDialog" class="form-dialog"><form id="companyDraftForm" class="dialog-form">
+    <div class="dialog-heading"><div><span class="eyebrow">GESTIÓN COMERCIAL</span><h2>Preparar nueva rentadora</h2></div><button type="button" class="dialog-close" id="closeCompanyDraft" aria-label="Cerrar">×</button></div>
+    <p class="form-hint">Prepara los datos comerciales de la empresa. Esta ficha todavía no crea una cuenta ni registra la empresa.</p>
+    <label>Nombre de la rentadora<input name="companyName" maxlength="150" required></label>
+    <label>País<input name="country" value="DO" minlength="2" maxlength="2" pattern="[A-Za-z]{2}" required></label>
+    <label>Nombre de contacto<input name="contactName" maxlength="150" required></label>
+    <label>Correo de contacto<input name="contactEmail" type="email" maxlength="255" required></label>
+    <label>Plan inicial<select name="planCode" id="companyDraftPlan"><option value="">Sin plan</option></select></label>
+    <label>Vigente hasta<input name="paidThrough" type="date"></label>
+    <div class="dialog-actions"><button class="button button-primary" type="submit">Preparar ficha</button></div>
+    <label id="companyDraftResult" class="hidden">Ficha comercial<textarea id="companyDraftText" rows="7" readonly></textarea></label>
+    <button type="button" class="button button-quiet hidden" id="copyCompanyDraft">Copiar ficha</button>
+    <p class="form-hint" id="companyDraftStatus" role="status"></p>
+  </form></dialog>
 
   <dialog id="commercialRequestDialog" class="form-dialog"><form id="commercialRequestForm" class="dialog-form">
     <div class="dialog-heading"><div><span class="eyebrow">SOLICITUD COMERCIAL</span><h2 id="commercialRequestTitle">Ficha</h2></div><button type="button" class="dialog-close" id="closeCommercialRequest" aria-label="Cerrar">×</button></div>

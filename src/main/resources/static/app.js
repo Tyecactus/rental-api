@@ -687,6 +687,49 @@ const commercialStatusLabels = {
 };
 let commercialPresentation = {records:null, plans:[], onUpdate:null};
 let selectedCommercialRequest = null;
+$('#prepareCompany').addEventListener('click', () => {
+  const form = $('#companyDraftForm'), plan = $('#companyDraftPlan');
+  form.reset();
+  plan.replaceChildren(new Option('Sin plan', ''));
+  commercialPresentation.plans.forEach(item => plan.add(new Option(item.name, item.code)));
+  ['#companyDraftResult','#copyCompanyDraft'].forEach(id => $(id).classList.add('hidden'));
+  $('#companyDraftStatus').textContent = '';
+  openDialog('#companyDraftDialog');
+});
+$('#closeCompanyDraft').addEventListener('click', () => closeDialog('#companyDraftDialog'));
+$('#companyDraftPlan').addEventListener('change', event => {
+  const date = event.target.form.elements.paidThrough;
+  if (event.target.value && !date.value) {
+    const end = new Date(); end.setDate(end.getDate() + 30);
+    date.value = localDate(end);
+  }
+});
+$('#companyDraftForm').addEventListener('submit', event => {
+  event.preventDefault();
+  const data = new FormData(event.currentTarget);
+  const plan = commercialPresentation.plans.find(item => item.code === data.get('planCode'));
+  $('#companyDraftText').value = [
+    'Ficha comercial de rentadora',
+    'Rentadora: ' + data.get('companyName').trim(),
+    'País: ' + data.get('country').trim().toUpperCase(),
+    'Contacto: ' + data.get('contactName').trim(),
+    'Correo de contacto: ' + data.get('contactEmail').trim(),
+    'Plan: ' + (plan?.name || 'Sin plan'),
+    'Vigente hasta: ' + (data.get('paidThrough') || 'Por definir')
+  ].join('\n');
+  ['#companyDraftResult','#copyCompanyDraft'].forEach(id => $(id).classList.remove('hidden'));
+  $('#companyDraftStatus').textContent = 'Ficha preparada. Aún no se ha registrado en Rental.';
+});
+$('#copyCompanyDraft').addEventListener('click', async () => {
+  const field = $('#companyDraftText');
+  try {
+    await navigator.clipboard.writeText(field.value);
+    $('#companyDraftStatus').textContent = 'Ficha copiada.';
+  } catch {
+    field.focus(); field.select();
+    $('#companyDraftStatus').textContent = 'Texto seleccionado. Cópialo para compartirlo.';
+  }
+});
 
 // Recibe los registros y la operación de guardado desde la integración de la aplicación.
 function setCommercialRequestPresentation(records, {plans = [], onUpdate = null} = {}) {
@@ -1631,13 +1674,34 @@ async function initialize() {
   setAuthMode('login');
   if (state.token) {
     try {
-      state.companies=await api('/api/v1/auth/companies',{company:false});
-      if (!state.companies.length) throw new Error('Sin empresa activa');
-      const saved=state.companies.some(item=>item.id===state.companyId)?state.companyId:state.companies[0].id;
-      state.companyId=saved;sessionStorage.setItem('rental.company',saved);
-      $('#authScreen').classList.add('hidden');$('#appScreen').classList.remove('hidden');
-      $('#userLabel').textContent=state.email||'Mi cuenta';$('#userAvatar').textContent=(state.email||'U').charAt(0).toUpperCase();
-      populateCompanies();await loadWorkspace();
+      let isPlatformAdmin = false;
+      try {
+        const payload = JSON.parse(atob(state.token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+        isPlatformAdmin = Boolean(payload && payload.isPlatformAdmin === true);
+      } catch {}
+      window.__isPlatformAdmin = isPlatformAdmin;
+
+      state.companies = await api('/api/v1/auth/companies', {company:false});
+      if (!state.companies.length && !isPlatformAdmin) throw new Error('Sin empresa activa');
+
+      $('#authScreen').classList.add('hidden');
+      $('#appScreen').classList.remove('hidden');
+      $('#userLabel').textContent = state.email || 'Mi cuenta';
+      $('#userAvatar').textContent = (state.email || 'U').charAt(0).toUpperCase();
+
+      if (isPlatformAdmin && !state.companies.length) {
+        state.companyId = '';
+        sessionStorage.removeItem('rental.company');
+        openWorkspacePresentation('platform');
+        return;
+      }
+
+      const saved = state.companies.some(item => item.id === state.companyId) ? state.companyId : state.companies[0].id;
+      state.companyId = saved;
+      sessionStorage.setItem('rental.company', saved);
+      populateCompanies();
+      await loadWorkspace();
+      if (isPlatformAdmin) openWorkspacePresentation('platform');
     } catch { logout(false); }
   } else showAuth();
 }
