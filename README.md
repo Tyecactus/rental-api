@@ -209,3 +209,12 @@ Un ticket debe estar en revisión o aprobado antes de marcarlo como completado. 
 ## Reservas completadas eliminadas de la lista
 
 Aplica `V13__archive_completed_reservations.sql` después de V12. Los propietarios y administradores pueden quitar reservas completadas de la lista y recuperarlas en **Reservas completadas → Ver eliminadas**. Los pagos, evidencias y reportes históricos se conservan.
+# Preparación para Vercel
+
+El repositorio incluye `Dockerfile.vercel`, `vercel.json` y un perfil `cloud` para PostgreSQL alojado. El contenedor escucha en el puerto 80. La integración de contenedores de Vercel utiliza su entorno de ejecución de funciones.
+
+Para una base PostgreSQL nueva, el perfil ejecuta la migración inicial de `src/main/resources/db/cloud-migration`. La estructura incluye los planes iniciales y no copia clientes, reservas ni archivos de la base local. Las próximas migraciones de nube deben añadirse a ese directorio con una versión nueva.
+
+La conexión de datos del perfil `cloud` utiliza `DATABASE_URL`, proporcionada por la integración de Neon. La instalación del contenedor y el arranque con la configuración de producción aún requieren verificación en Vercel. La comprobación local del empaquetado sin la configuración de desarrollo detectó un parámetro de aplicación pendiente.
+
+El perfil de nube limita los archivos a 4 MB por solicitud. Las fotos y videos mayores necesitan una integración de almacenamiento externo antes de habilitarse en este entorno. La versión local conserva su límite de 25 MB.

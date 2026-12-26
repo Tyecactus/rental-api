@@ -1,0 +1,10 @@
+.git
+target
+**/target
+.DS_Store
+**/.DS_Store
+.vercel
+.env*
+scripts
+docs
+src/main/resources/application.properties
