@@ -80,13 +80,32 @@
 
       <div class="content-area">
         <section class="view active" id="view-home">
-          <div class="page-heading heading-home"><div><span class="eyebrow">PANEL GENERAL</span><h1>Buenos días<span class="heading-period">.</span></h1><p>Este es el resumen de tu operación.</p></div><button class="button button-primary" data-action="new-reservation"><span class="plus">＋</span> Nueva reserva</button></div>
+          <div class="page-heading heading-home"><div><span class="eyebrow">CENTRO DE OPERACIONES</span><h1>Resumen de operación<span class="heading-period">.</span></h1><p>Actividad, flota y pendientes de tu rentadora.</p></div><button class="button button-primary" data-action="new-reservation"><span class="plus">＋</span> Nueva reserva</button></div>
           <div class="stats-grid">
             <button type="button" class="stat-card dashboard-link" data-dashboard-view="vehicles"><div class="stat-top"><span>Vehículos activos</span><span class="stat-icon icon-teal">▣</span></div><div class="stat-value" id="statVehicles">—</div><div class="stat-foot"><span class="mini-dot dot-teal"></span> Disponibles en tu flota</div></button>
             <button type="button" class="stat-card dashboard-link" data-dashboard-view="customers"><div class="stat-top"><span>Clientes</span><span class="stat-icon icon-blue">♙</span></div><div class="stat-value" id="statCustomers">—</div><div class="stat-foot"><span class="mini-dot dot-blue"></span> Registrados en el sistema</div></button>
             <button type="button" class="stat-card dashboard-link" data-dashboard-view="reservations"><div class="stat-top"><span>Reservas confirmadas</span><span class="stat-icon icon-amber">▦</span></div><div class="stat-value" id="statReservations">—</div><div class="stat-foot"><span class="mini-dot dot-amber"></span> Pendientes de entrega</div></button>
           </div>
-          <section class="panel recent-panel"><div class="panel-heading"><div><h2>Reservas recientes</h2><p>Las últimas reservas de tu empresa</p></div><button class="text-button" data-view-link="reservations">Ver todas <span>→</span></button></div><div id="recentReservations" class="table-wrap"></div></section>
+          <div class="operations-grid">
+            <section class="panel operations-chart">
+              <div class="operations-heading"><div><span class="eyebrow">ACTIVIDAD</span><h2>Inicios de reserva</h2><p>Reservas por fecha de inicio</p></div><span class="period-pill">Últimos 7 días</span></div>
+              <div class="chart-summary"><strong id="bookingWeekTotal">—</strong><span>reservas en el período</span></div>
+              <div id="bookingChart" class="booking-chart"></div>
+            </section>
+            <section class="panel operations-alerts">
+              <div class="operations-heading"><div><span class="eyebrow">SEGUIMIENTO</span><h2>Alertas operativas</h2><p>Lo que requiere atención</p></div></div>
+              <div id="dashboardAlerts" class="dashboard-alerts"></div>
+            </section>
+            <section class="panel operations-fleet">
+              <div class="operations-heading"><div><span class="eyebrow">FLOTA</span><h2>Estado de vehículos</h2><p>Distribución de vehículos activos</p></div><button class="text-button" data-view-link="vehicles">Ver flota →</button></div>
+              <div id="dashboardFleet"></div>
+            </section>
+            <section class="panel operations-upcoming">
+              <div class="operations-heading"><div><span class="eyebrow">AGENDA</span><h2>Próximos movimientos</h2><p>Entregas y devoluciones cercanas</p></div><button class="text-button" data-view-link="reservations">Ver reservas →</button></div>
+              <div id="dashboardUpcoming"></div>
+            </section>
+          </div>
+          <section class="panel recent-panel"><div class="panel-heading"><div><h2>Reservas recientes</h2><p>Actividad registrada de tu empresa</p></div><button class="text-button" data-view-link="reservations">Ver todas <span>→</span></button></div><div id="recentReservations" class="table-wrap"></div></section>
           <div class="quick-grid"><button class="quick-card" data-action="new-customer"><span class="quick-icon quick-blue">＋</span><span><strong>Registrar cliente</strong><small>Agrega un nuevo cliente</small></span><span class="quick-arrow">→</span></button><button class="quick-card" data-action="new-vehicle"><span class="quick-icon quick-teal">＋</span><span><strong>Agregar vehículo</strong><small>Amplía tu flota</small></span><span class="quick-arrow">→</span></button></div>
         </section>
 
@@ -109,7 +128,7 @@
             <button type="button" role="tab" aria-selected="false" aria-controls="completedReservationsPanel" data-reservation-tab="completed" class="reservation-tab">Completadas <span id="completedNavCount">0</span></button>
           </div>
           <div id="activeReservationsPanel" role="tabpanel">
-            <div class="toolbar"><div class="search-box"><span>⌕</span><input id="reservationSearch" placeholder="Buscar cliente o vehículo…"></div><select id="reservationStatusFilter" class="filter-select"><option value="">Todos los estados</option><option value="CONFIRMED">Confirmadas</option><option value="IN_PROGRESS">En curso</option></select><button class="text-button" id="showCancelled" type="button">Ver canceladas</button><span class="result-count" id="reservationResultCount"></span></div>
+            <div class="toolbar"><div class="search-box"><span>⌕</span><input id="reservationSearch" placeholder="Buscar cliente o vehículo…"></div><select id="reservationStatusFilter" class="filter-select"><option value="">Todos los estados</option><option value="CONFIRMED">Confirmadas</option><option value="IN_PROGRESS">En curso</option><option value="OVERDUE">Devolución atrasada</option><option value="DUE">Devolución en 24 horas</option><option value="BALANCE">Con saldo pendiente</option></select><button class="text-button" id="showCancelled" type="button">Ver canceladas</button><span class="result-count" id="reservationResultCount"></span></div>
             <section class="panel list-panel"><div id="reservationsContent" class="table-wrap"></div></section>
           </div>
           <div id="completedReservationsPanel" role="tabpanel" class="hidden">
@@ -176,13 +195,17 @@
             <article class="stat-card"><div class="stat-top">Suscripciones vigentes</div><div class="stat-value" id="platformActive">—</div></article>
             <article class="stat-card"><div class="stat-top">Cobrado este mes</div><div class="stat-value" id="platformRevenue">—</div></article>
             <article class="stat-card"><div class="stat-top">Por vencer en 7 días</div><div class="stat-value" id="platformDue">—</div></article>
+            <article class="stat-card"><div class="stat-top">Tickets pendientes</div><div class="stat-value" id="platformPending">—</div></article>
           </div>
           <section class="panel list-panel"><div class="panel-heading"><div><h2>Rentadoras y planes</h2><p>Consulta vigencias y registra pagos desde la ficha de cada empresa.</p></div></div>
             <div class="platform-filters"><input id="platformSearch" type="search" placeholder="Buscar rentadora o plan" aria-label="Buscar rentadora o plan">
               <select id="platformFilter" aria-label="Filtrar por estado"><option value="">Todos los estados</option><option value="ACTIVE">Activas</option><option value="DUE">Por vencer</option><option value="OVERDUE">Vencidas</option><option value="TRIAL">En prueba</option><option value="PAUSED">Pausadas</option><option value="CANCELLED">Canceladas</option><option value="NONE">Sin configurar</option></select></div>
             <div id="platformContent" class="table-wrap"></div><p class="form-hint" id="platformCount"></p>
           </section>
-          <section class="panel list-panel"><div class="panel-heading"><div><h2>Tickets</h2><p>Seguimiento de las empresas administradas por esta cuenta.</p></div></div><div id="platformChanges"></div></section>
+          <section class="panel list-panel"><div class="panel-heading"><div><h2>Tickets</h2><p>Seguimiento de las empresas administradas por esta cuenta.</p></div></div>
+            <div class="platform-filters"><input id="platformTicketSearch" type="search" placeholder="Buscar ticket o rentadora" aria-label="Buscar tickets">
+              <select id="platformTicketFilter" aria-label="Estado del ticket"><option value="">Todos los estados</option><option value="REQUESTED">Recibidos</option><option value="IN_REVIEW">En revisión</option><option value="QUOTED">Cotizados</option><option value="APPROVED">Aprobados</option><option value="COMPLETED">Completados</option><option value="DECLINED">Rechazados</option></select></div>
+            <div id="platformChanges"></div></section>
         </section>
       </div>
     </main>
@@ -202,6 +225,11 @@
     <label>Comentario opcional<textarea name="note" maxlength="1000" rows="3"></textarea></label>
     <div class="dialog-actions"><button class="button button-quiet" type="button" data-close="decisionDialog">Cancelar</button><button class="button button-primary" type="submit">Confirmar</button></div>
   </form></dialog>
+  <dialog id="companyOverviewDialog" class="form-dialog"><div class="dialog-form">
+    <div class="dialog-heading"><div><span class="eyebrow">FICHA DE RENTADORA</span><h2 id="companyOverviewTitle"></h2></div><button class="dialog-close" type="button" data-close="companyOverviewDialog" aria-label="Cerrar">×</button></div>
+    <div id="companyOverviewContent"></div>
+    <div class="dialog-actions"><button type="button" class="button button-primary" id="companyOverviewManage">Gestionar suscripción</button></div>
+  </div></dialog>
   <dialog id="subscriptionDialog" class="form-dialog"><div class="dialog-form">
     <div class="dialog-heading"><div><span class="eyebrow">SUSCRIPCIÓN</span><h2 id="subscriptionTitle">Empresa</h2></div><button class="dialog-close" type="button" data-close="subscriptionDialog" aria-label="Cerrar">×</button></div>
     <form id="subscriptionForm" class="dialog-form payment-form">

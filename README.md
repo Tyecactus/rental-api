@@ -176,6 +176,10 @@ Apply `V7__company_appearance.sql` after V6. The company owner can open **Ajuste
 
 ### Local global dashboard
 
+The web **Plataforma** view includes a company card with activity, subscription, payment history and tickets. Ticket search and status filters are available there. It currently covers companies administered by the signed-in account.
+
+The local global dashboard also includes a read-only company detail dialog and ticket filters across all companies.
+
 With PostgreSQL running and the migrations applied, run `python3 scripts/platform_dashboard.py --open` from the project root. This generates and opens a read-only snapshot of all companies in `target/platform-dashboard/index.html`. It includes logos, fleet counts, plans, expiry dates and monthly subscription receipts. Run the command again to refresh the snapshot. The dashboard is local and is not published by the web application.
 
 Apply `V8__platform_subscriptions.sql` after V7. The **Plataforma** panel shows companies managed by the current account, suggested plans, expiry dates and manually recorded subscription payments. It does not collect money. See [the pilot launch plan](docs/launch-2027.md) for pricing assumptions and remaining work before a paid launch.

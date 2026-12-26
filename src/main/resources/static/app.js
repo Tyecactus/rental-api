@@ -346,7 +346,60 @@ function renderAll() {
   $('#customerNavCount').textContent = activeCustomers.length;
   $('#reservationNavCount').textContent = state.reservations.filter(item => ['CONFIRMED','IN_PROGRESS'].includes(item.status)).length;
   $('#todayLabel').textContent = new Intl.DateTimeFormat('es-DO', {weekday:'short', day:'numeric', month:'short'}).format(new Date());
-  renderVehicles(); renderCustomers(); renderReservations(); renderRecentReservations();
+  renderVehicles(); renderCustomers(); renderReservations(); renderRecentReservations(); renderOperationsDashboard();
+}
+function renderOperationsDashboard() {
+  const now = new Date(), days = [];
+  for (let offset = 6; offset >= 0; offset--) {
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset, 12);
+    const key = localDate(date);
+    days.push({date, count:state.reservations.filter(r => r.status !== 'CANCELLED' && localDate(new Date(r.startsAt)) === key).length});
+  }
+  const total = days.reduce((sum, day) => sum + day.count, 0);
+  $('#bookingWeekTotal').textContent = total;
+  const max = Math.max(4, Math.ceil(Math.max(...days.map(day => day.count)) / 4) * 4);
+  const points = days.map((day, i) => [i * 100, 180 - day.count / max * 180]);
+  const line = points.map(([x,y], i) => (i ? 'L' : 'M') + x + ' ' + y).join(' ');
+  const ticks = [1, .75, .5, .25, 0].map(f => Math.round(max * f));
+  const labels = days.map(day => new Intl.DateTimeFormat('es-DO', {weekday:'short'}).format(day.date).replace('.', ''));
+  $('#bookingChart').innerHTML = '<div class="chart-axis">' + ticks.map(t => '<span>' + t + '</span>').join('') +
+    '</div><div class="chart-plot"><svg viewBox="0 0 600 180" preserveAspectRatio="none" role="img" aria-label="' +
+    escapeHtml(days.map((day,i) => labels[i] + ': ' + day.count).join(', ')) + '">' +
+    '<defs><linearGradient id="bookingFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="var(--teal)" stop-opacity=".30"/><stop offset="100%" stop-color="var(--teal)" stop-opacity=".02"/></linearGradient></defs>' +
+    [0,45,90,135,180].map(y => '<line x1="0" x2="600" y1="' + y + '" y2="' + y + '" class="chart-grid-line"/>').join('') +
+    '<path d="' + line + ' L600 180 L0 180 Z" fill="url(#bookingFill)"/><path d="' + line + '" class="chart-line"/></svg>' +
+    '<div class="chart-labels">' + labels.map(label => '<span>' + escapeHtml(label) + '</span>').join('') + '</div></div>';
+
+  const active = state.reservations.filter(r => ['CONFIRMED','IN_PROGRESS'].includes(r.status));
+  const overdue = active.filter(r => r.status === 'IN_PROGRESS' && new Date(r.endsAt) < now).length;
+  const due = active.filter(r => r.status === 'IN_PROGRESS' && new Date(r.endsAt) >= now && new Date(r.endsAt) - now <= 86400000).length;
+  const unpaid = active.filter(r => Number(r.balance) > 0).length;
+  const alert = (title, detail, count, kind, tone) => '<button type="button" class="dashboard-alert ' + tone +
+    '" data-dashboard-filter="' + kind + '"><span class="alert-mark"></span><span><strong>' + title +
+    '</strong><small>' + detail + '</small></span><b>' + count + '</b></button>';
+  $('#dashboardAlerts').innerHTML = alert('Devoluciones atrasadas','Alquileres fuera de plazo',overdue,'OVERDUE','alert-urgent') +
+    alert('Devoluciones próximas','En las próximas 24 horas',due,'DUE','alert-soon') +
+    alert('Saldo pendiente','Reservas con balance por cobrar',unpaid,'BALANCE','alert-balance');
+
+  const vehicles = state.vehicles.filter(v => v.operationalStatus === 'ACTIVE');
+  const rentedIds = new Set(active.filter(r => r.status === 'IN_PROGRESS').map(r => r.vehicleId));
+  const rented = vehicles.filter(v => rentedIds.has(v.id)).length, available = vehicles.length - rented;
+  const percent = vehicles.length ? rented / vehicles.length * 100 : 0;
+  $('#dashboardFleet').innerHTML = '<div class="fleet-bar" role="img" aria-label="' + available + ' disponibles, ' + rented + ' en alquiler"><span style="width:' +
+    percent + '%"></span></div><div class="fleet-legend"><span><i class="fleet-dot available"></i>Disponibles <b>' + available +
+    '</b></span><span><i class="fleet-dot rented"></i>En alquiler <b>' + rented + '</b></span></div>';
+
+  const movements = active.map(r => ({reservation:r, date:new Date(r.status === 'IN_PROGRESS' ? r.endsAt : r.startsAt),
+    label:r.status === 'IN_PROGRESS' ? 'Devolución' : 'Entrega'}))
+    .filter(m => m.date >= now).sort((a,b) => a.date - b.date).slice(0,5);
+  $('#dashboardUpcoming').innerHTML = movements.length ? movements.map(({reservation:r,date,label}) => {
+    const customer = state.customers.find(c => c.id === r.customerId);
+    const vehicle = state.vehicles.find(v => v.id === r.vehicleId);
+    return '<button type="button" class="movement-row" data-dashboard-reservation="' + escapeHtml(r.id) + '"><span class="movement-date">' +
+      escapeHtml(new Intl.DateTimeFormat('es-DO',{day:'2-digit',month:'short'}).format(date)) + '</span><span><strong>' +
+      escapeHtml(customer?.fullName || 'Cliente') + '</strong><small>' + escapeHtml(label + ' · ' + (vehicle ? vehicle.brand + ' ' + vehicle.model : 'Vehículo')) +
+      '</small></span><span class="movement-arrow">→</span></button>';
+  }).join('') : '<p class="dashboard-empty">No hay movimientos próximos registrados.</p>';
 }
 
 function emptyState(icon, title, description, actionLabel = '', action = '') {
@@ -420,7 +473,14 @@ function renderReservations() {
   const completedQuery = $('#completedSearch').value.trim().toLowerCase();
   const active = state.reservations.filter(item => ['CONFIRMED','IN_PROGRESS'].includes(item.status));
   const completed = state.reservations.filter(item => item.status === 'COMPLETED');
-  const activeRows = active.filter(item => (!filter || item.status === filter) && matches(item, query));
+  const now = new Date();
+  const matchesStatus = item => {
+    if (filter === 'BALANCE') return Number(item.balance) > 0;
+    if (filter === 'OVERDUE') return item.status === 'IN_PROGRESS' && new Date(item.endsAt) < now;
+    if (filter === 'DUE') return item.status === 'IN_PROGRESS' && new Date(item.endsAt) >= now && new Date(item.endsAt) - now <= 86400000;
+    return !filter || item.status === filter;
+  };
+  const activeRows = active.filter(item => matchesStatus(item) && matches(item, query));
   const completedRows = completed.filter(item => matches(item, completedQuery));
   $('#reservationResultCount').textContent = activeRows.length + ' reservas';
   $('#completedResultCount').textContent = completedRows.length + ' reservas';
@@ -507,10 +567,26 @@ $('#archivedContent').addEventListener('click', async event => {
   } catch (error) { showToast(error.message, true); button.disabled = false; }
 });
 function renderRecentReservations() {
-  const rows = [...state.reservations].sort((a,b) => new Date(a.startsAt)-new Date(b.startsAt)).slice(0,5);
+  const rows = [...state.reservations].sort((a,b) => new Date(b.createdAt)-new Date(a.createdAt)).slice(0,5);
   const customerById=new Map(state.customers.map(item=>[item.id,item])); const vehicleById=new Map(state.vehicles.map(item=>[item.id,item]));
   $('#recentReservations').innerHTML = rows.length ? `<table class="data-table"><thead><tr><th>Cliente</th><th>Vehículo</th><th>Periodo</th><th>Total</th><th>Estado</th></tr></thead><tbody>${rows.map(item=>`<tr><td><div class="primary-cell"><strong>${escapeHtml(customerById.get(item.customerId)?.fullName || 'Cliente')}</strong></div></td><td>${escapeHtml(vehicleById.get(item.vehicleId)?.brand || '')} ${escapeHtml(vehicleById.get(item.vehicleId)?.model || '')}</td><td>${formatDate(item.startsAt)} – ${formatDate(item.endsAt)}</td><td>${money(item.totalAmount,item.currency)}</td><td>${statusPill(item.status)}</td></tr>`).join('')}</tbody></table>` : emptyState('▦','Sin reservas todavía','Cuando registres una reserva, la verás aquí.');
 }
+$('#view-home').addEventListener('click', event => {
+  const alert = event.target.closest('[data-dashboard-filter]');
+  const movement = event.target.closest('[data-dashboard-reservation]');
+  if (!alert && !movement) return;
+  showView('reservations');
+  $('#reservationSearch').value = '';
+  if (alert) $('#reservationStatusFilter').value = alert.dataset.dashboardFilter;
+  else {
+    const reservation = state.reservations.find(item => item.id === movement.dataset.dashboardReservation);
+    if (!reservation) return;
+    $('#reservationStatusFilter').value = reservation.status;
+    const customer = state.customers.find(item => item.id === reservation.customerId);
+    $('#reservationSearch').value = customer?.fullName || '';
+  }
+  renderReservations();
+});
 function money(amount, currency = 'USD') { try { return new Intl.NumberFormat('es-DO',{style:'currency',currency}).format(Number(amount)); } catch { return `${amount} ${currency}`; } }
 function formatDate(value) { if (!value) return '—'; const date = new Date(value); return Number.isNaN(date.valueOf()) ? '—' : new Intl.DateTimeFormat('es-DO',{day:'numeric',month:'short',year:'numeric'}).format(date); }
 function formatDateTime(value) { if (!value) return '—'; const date = new Date(value); return Number.isNaN(date.valueOf()) ? '—' : new Intl.DateTimeFormat('es-DO',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(date); }
@@ -565,6 +641,7 @@ $$('[data-dashboard-view]').forEach(button => button.addEventListener('click', (
   }
 }));
 let platformRows = new Map();
+let platformTickets = [];
 let platformRequest = 0;
 const subscriptionLabels = {TRIAL:'Prueba', ACTIVE:'Activa', PAUSED:'Pausada', CANCELLED:'Cancelada'};
 async function loadPlatform() {
@@ -634,7 +711,7 @@ function renderPlatformRows() {
         '</td><td><span class="platform-status platform-status-' + status + '">' + escapeHtml(labels[status] || status) +
         '</span></td><td>' + (sub ? formatDate(sub.paidThrough + 'T12:00:00') : '—') +
         '</td><td>' + (last ? formatDate(last.paidOn + 'T12:00:00') + ' · ' + money(last.amount,'DOP') : '—') +
-        '</td><td>' + (error ? '' : '<button class="text-button" type="button" data-subscription="' + escapeHtml(company.id) + '">Gestionar</button>') + '</td></tr>';
+        '</td><td>' + (error ? '' : '<button class="text-button" type="button" data-company-overview="' + escapeHtml(company.id) + '">Ver ficha</button>') + '</td></tr>';
     }).join('') + '</tbody></table>' : '<p class="form-hint table-empty">No hay rentadoras para mostrar.</p>';
   $('#platformCount').textContent = rows.length + ' de ' + all.length + ' rentadoras';
   rows.forEach(row => refreshLogoElements(row.company.id));
@@ -672,16 +749,64 @@ async function loadChanges() {
 }
 async function loadPlatformChanges(companies, request) {
   $('#platformChanges').textContent = 'Consultando solicitudes…';
+  $('#platformPending').textContent = '—';
+  platformTickets = [];
   const results = await Promise.allSettled(companies.map(async company => ({
     company, items:await api('/api/v1/companies/' + company.id + '/change-requests', {company:false})
   })));
   if (request !== platformRequest) return;
-  const cards = results.flatMap(result => result.status === 'fulfilled' ?
-    result.value.items.map(item => changeCard(item, result.value.company.name)) : []);
+  platformTickets = results.flatMap(result => result.status === 'fulfilled' ?
+    result.value.items.map(item => ({item, company:result.value.company})) : [])
+    .sort((a,b) => new Date(b.item.createdAt) - new Date(a.item.createdAt));
   const failed = results.some(result => result.status === 'rejected');
-  $('#platformChanges').innerHTML = (cards.join('') || '<p class="form-hint">Sin solicitudes disponibles.</p>') +
-    (failed ? '<p class="form-hint">No se pudieron consultar algunas empresas.</p>' : '');
+  $('#platformPending').textContent = platformTickets.filter(({item}) => ['REQUESTED','IN_REVIEW','QUOTED'].includes(item.status)).length + (failed ? ' *' : '');
+  renderPlatformTickets(failed);
 }
+let platformTicketsPartial = false;
+function renderPlatformTickets(partial = platformTicketsPartial) {
+  platformTicketsPartial = partial;
+  const query = $('#platformTicketSearch').value.trim().toLowerCase(), status = $('#platformTicketFilter').value;
+  const rows = platformTickets.filter(({item, company}) =>
+    (!status || item.status === status) && (item.title + ' ' + company.name + ' ' + item.description).toLowerCase().includes(query));
+  $('#platformChanges').innerHTML = (rows.map(({item, company}) => changeCard(item, company.name)).join('') ||
+    '<p class="form-hint">No hay tickets para mostrar.</p>') +
+    (partial ? '<p class="form-hint">No se pudieron consultar algunas empresas.</p>' : '');
+}
+$('#platformTicketSearch').addEventListener('input', () => renderPlatformTickets());
+$('#platformTicketFilter').addEventListener('change', () => renderPlatformTickets());
+async function openCompanyOverview(id) {
+  const row = platformRows.get(id);
+  if (!row?.overview) return;
+  const {company, overview} = row, sub = overview.subscription;
+  const plan = overview.plans.find(item => item.code === sub?.planCode);
+  const last = overview.payments;
+  const labels = {...subscriptionLabels, DUE:'Por vencer', OVERDUE:'Vencida', NONE:'Sin configurar', ERROR:'No disponible'};
+  $('#companyOverviewTitle').textContent = company.name;
+  $('#companyOverviewManage').dataset.companyId = id;
+  $('#companyOverviewContent').innerHTML =
+    '<section class="handover-entry"><h3>Actividad</h3><p>' + overview.vehicleCount + ' vehículos activos · ' +
+    overview.reservationCount + ' reservas registradas</p></section>' +
+    '<section class="handover-entry"><h3>Suscripción</h3><p>' + escapeHtml(labels[platformRowStatus(row)] || '—') +
+    ' · ' + escapeHtml(plan?.name || 'Sin plan') + (sub ? ' · ' + money(sub.monthlyAmount,'DOP') + ' al mes' : '') +
+    '</p><p>' + (sub ? 'Vigente hasta ' + formatDate(sub.paidThrough + 'T12:00:00') : 'Sin vigencia configurada') + '</p></section>' +
+    '<section class="handover-entry"><h3>Historial de pagos</h3>' + (last.length ? last.map(payment =>
+      '<p>' + formatDate(payment.paidOn + 'T12:00:00') + ' · ' + money(payment.amount,'DOP') +
+      ' · cubre hasta ' + formatDate(payment.coversThrough + 'T12:00:00') + '</p>').join('') : '<p>Sin pagos registrados.</p>') +
+    '</section><section class="handover-entry"><h3>Tickets</h3><div id="companyOverviewTickets">Consultando…</div></section>';
+  openDialog('#companyOverviewDialog');
+  try {
+    const items = await api('/api/v1/companies/' + id + '/change-requests', {company:false});
+    if (!$('#companyOverviewDialog').open || $('#companyOverviewManage').dataset.companyId !== id) return;
+    $('#companyOverviewTickets').innerHTML = items.length ? items.map(item => changeCard(item, company.name)).join('') : '<p>Sin tickets registrados.</p>';
+  } catch (error) {
+    if ($('#companyOverviewDialog').open && $('#companyOverviewManage').dataset.companyId === id)
+      $('#companyOverviewTickets').textContent = error.message;
+  }
+}
+$('#companyOverviewManage').addEventListener('click', () => {
+  const id = $('#companyOverviewManage').dataset.companyId;
+  closeDialog('#companyOverviewDialog'); openSubscription(id);
+});
 $('#newChange').addEventListener('click', () => {
   $('#changeForm').reset(); setFormError('#changeError'); openDialog('#changeDialog');
 });
@@ -758,6 +883,8 @@ function suggestSubscriptionCoverage(form) {
 }
 $('#subscriptionPaymentForm').elements.paidOn.addEventListener('change', event => suggestSubscriptionCoverage(event.target.form));
 $('#platformContent').addEventListener('click', event => {
+  const overview = event.target.closest('[data-company-overview]');
+  if (overview) { openCompanyOverview(overview.dataset.companyOverview); return; }
   const button = event.target.closest('[data-subscription]');
   if (button) openSubscription(button.dataset.subscription);
 });
