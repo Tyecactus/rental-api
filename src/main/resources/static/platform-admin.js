@@ -59,7 +59,6 @@
     const companies = overview.companies || [];
     const tickets = overview.tickets || [];
 
-    // Actualizar tarjetas de resumen global si existen en el DOM
     const elCompanies = document.getElementById('platformCompanies');
     const elActive = document.getElementById('platformActive');
     const elRevenue = document.getElementById('platformRevenue');
@@ -67,13 +66,11 @@
 
     if (elCompanies) elCompanies.textContent = m.totalCompanies ?? companies.length;
     if (elActive) {
-      const activeCount = companies.filter(c => c.subscriptionStatus === 'ACTIVE').length;
-      elActive.textContent = activeCount;
+      elActive.textContent = companies.filter(c => c.subscriptionStatus === 'ACTIVE').length;
     }
     if (elRevenue) elRevenue.textContent = moneyDOP(m.totalBalance ?? m.subscriptionRevenue ?? 0);
     if (elPending) elPending.textContent = m.openTickets ?? 0;
 
-    // Renderizar tabla global de rentadoras en #platformContent
     const content = document.getElementById('platformContent');
     const countLabel = document.getElementById('platformCount');
     if (countLabel) countLabel.textContent = `${companies.length} rentadoras registradas`;
@@ -115,7 +112,6 @@
       }
     }
 
-    // Renderizar tickets globales en #platformChanges
     const ticketsContainer = document.getElementById('platformChanges');
     if (ticketsContainer) {
       if (!tickets.length) {
@@ -141,7 +137,6 @@
     if (!form || form.dataset.saasWired === 'true') return;
     form.dataset.saasWired = 'true';
 
-    // Agregar campo de contraseña inicial si aún no existe en el formulario
     if (!form.elements.ownerPassword) {
       const passWrapper = document.createElement('label');
       passWrapper.className = 'field';
@@ -151,14 +146,18 @@
         <input type="password" name="ownerPassword" minlength="8" placeholder="Ej. Rental2026*" required />
       `;
       const submitBtn = form.querySelector('[type="submit"]');
-      if (submitBtn && submitBtn.parentElement) {
-        submitBtn.parentElement.insertBefore(passWrapper, submitBtn);
+      if (submitBtn) {
+        submitBtn.textContent = 'Crear rentadora en Neon';
+        if (submitBtn.parentElement) {
+          submitBtn.parentElement.insertBefore(passWrapper, submitBtn);
+        } else {
+          form.appendChild(passWrapper);
+        }
       } else {
         form.appendChild(passWrapper);
       }
     }
 
-    // Capturar envío del formulario antes del listener de borrador para guardar directo en Neon
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -213,38 +212,8 @@
     }, true);
   }
 
-  function ensureWorkspaceSwitcher() {
-    if (document.getElementById('saas-workspace-switcher')) return;
-    const bar = document.createElement('div');
-    bar.id = 'saas-workspace-switcher';
-    bar.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:9999;display:flex;gap:8px;background:#0f172a;padding:8px 12px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,0.25);';
-    bar.innerHTML = `
-      <button type="button" id="btn-ws-platform" style="background:#117b70;color:#fff;border:none;padding:6px 12px;border-radius:999px;font-weight:600;cursor:pointer;font-size:12px;">Panel Dueño SaaS</button>
-      <button type="button" id="btn-ws-new-company" style="background:#2563eb;color:#fff;border:none;padding:6px 12px;border-radius:999px;font-weight:600;cursor:pointer;font-size:12px;">+ Nueva Rentadora</button>
-    `;
-    document.body.appendChild(bar);
-
-    document.getElementById('btn-ws-platform').onclick = async () => {
-      if (typeof window.openWorkspacePresentation === 'function') {
-        window.openWorkspacePresentation('platform');
-      }
-      await loadPlatformData();
-    };
-
-    document.getElementById('btn-ws-new-company').onclick = () => {
-      if (typeof window.openWorkspacePresentation === 'function') {
-        window.openWorkspacePresentation('platform');
-      }
-      const btnPrepare = document.getElementById('prepareCompany');
-      if (btnPrepare) btnPrepare.click();
-      enhanceCompanyDraftDialog();
-    };
-  }
-
   function hidePlatformElementsForRegularUsers() {
     window.__isPlatformAdmin = false;
-    const switcher = document.getElementById('saas-workspace-switcher');
-    if (switcher) switcher.remove();
     document.querySelectorAll('[data-view="platform"], [data-option-view="platform"]').forEach(el => {
       el.style.display = 'none';
     });
@@ -252,48 +221,64 @@
 
   async function loadPlatformData() {
     try {
-const [overview, commercial] = await Promise.all([
-apiPlatform('/overview'),
-apiPlatform('/commercial-requests')
-]);
-window.__platformOverview = overview;
-renderGlobalOverview(overview);
-if (typeof window.setCommercialRequestPresentation === 'function') {
-window.setCommercialRequestPresentation(commercial.records || [], {
-plans: commercial.plans || [],
-onUpdate: async (id, payload) => {
-const updated = await apiPlatform(/commercial-requests/$,{id}, {
-method: 'PUT',
-body: JSON.stringify(payload)
-});
-await loadPlatformData();
-return updated;
-}
-});
-}
-} catch (err) {
-console.error('Error cargando datos globales:', err);
-}
-}
-function evaluateSession() {
-const token = findJwtToken();
-if (!token) {
-lastToken = null;
-globalInitialized = false;
-hidePlatformElementsForRegularUsers();
-return;
-}
-const appScreen = document.getElementById('appScreen');
-const isVisible = appScreen && !appScreen.classList.contains('hidden');
-if (!isVisible) return;
-if (token === lastToken && globalInitialized) return;
-lastToken = token;
-const payload = decodeJwtPayload(token);
+      const [overview, commercial] = await Promise.all([
+        apiPlatform('/overview'),
+        apiPlatform('/commercial-requests')
+      ]);
+
+      window.__platformOverview = overview;
+      renderGlobalOverview(overview);
+
+      const plansContainer = document.getElementById('commercialPlans');
+      if (plansContainer && Array.isArray(commercial.plans)) {
+        plansContainer.innerHTML = commercial.plans.map(plan => `
+          <article class="commercial-plan">
+            <strong>${plan.name}</strong>
+            <div class="commercial-price">${moneyDOP(plan.monthlyAmount)} <small>/ mes</small></div>
+            <p>Flota sugerida hasta ${plan.suggestedVehicles} vehículos</p>
+          </article>
+        `).join('');
+      }
+
+      if (typeof window.setCommercialRequestPresentation === 'function') {
+        window.setCommercialRequestPresentation(commercial.records || [], {
+          plans: commercial.plans || [],
+          onUpdate: async (id, payload) => {
+            const updated = await apiPlatform(`/commercial-requests/${id}`, {
+              method: 'PUT',
+              body: JSON.stringify(payload)
+            });
+            await loadPlatformData();
+            return updated;
+          }
+        });
+      }
+    } catch (err) {
+      console.error('Error cargando datos globales:', err);
+    }
+  }
+
+  function evaluateSession() {
+    const token = findJwtToken();
+    if (!token) {
+      lastToken = null;
+      globalInitialized = false;
+      hidePlatformElementsForRegularUsers();
+      return;
+    }
+
+    const appScreen = document.getElementById('appScreen');
+    const isVisible = appScreen && !appScreen.classList.contains('hidden');
+    if (!isVisible) return;
+
+    if (token === lastToken && globalInitialized) return;
+    lastToken = token;
+
+    const payload = decodeJwtPayload(token);
 const isAdmin = Boolean(payload && payload.isPlatformAdmin === true);
 window.__isPlatformAdmin = isAdmin;
 if (isAdmin) {
 globalInitialized = true;
-ensureWorkspaceSwitcher();
 enhanceCompanyDraftDialog();
 setTimeout(async () => {
 if (typeof window.openWorkspacePresentation === 'function') {
