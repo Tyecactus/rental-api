@@ -1980,63 +1980,68 @@ return updated;
 console.error('Error cargando datos globales:', err);
 }
 }
-function wireCompanyForm() {
-if (wired) return;
-const form = $('#companyDraftForm');
-if (!form) return;
-wired = true;
-if (!form.elements.ownerPassword) {
-const label = document.createElement('label');
-label.className = 'field';
-label.innerHTML = 'Contraseña inicial del propietario (mín. 8 caracteres)';
-const submitBtn = form.querySelector('[type="submit"]');
-if (submitBtn) {
-submitBtn.textContent = 'Crear rentadora en Neon';
-submitBtn.parentElement.insertBefore(label, submitBtn);
-} else {
-form.appendChild(label);
-}
-}
-form.addEventListener('submit', async event => {
-event.preventDefault();
-event.stopImmediatePropagation();
-const data = new FormData(form);
-const statusEl = $('#companyDraftStatus');
-const btn = form.querySelector('[type="submit"]');
-const payload = {
-companyName: String(data.get('companyName') || '').trim(),
-country: String(data.get('country') || 'DO').trim().toUpperCase(),
-ownerFullName: String(data.get('contactName') || '').trim(),
-ownerEmail: String(data.get('contactEmail') || '').trim(),
-ownerPassword: String(data.get('ownerPassword') || '').trim(),
-planCode: String(data.get('planCode') || '').trim() || null,
-paidThrough: String(data.get('paidThrough') || '').trim() || null
-};
-if (btn) btn.disabled = true;
-if (statusEl) statusEl.textContent = 'Creando rentadora y credenciales en Neon…';
-try {
-const created = await apiPlatform('/companies', { method: 'POST', body: JSON.stringify(payload) });
-$('#companyDraftText').value = [
-'Rentadora creada en Rental',
-'Rentadora: ' + created.name,
-'País: ' + created.country,
-'Propietario: ' + payload.ownerFullName,
-'Correo de acceso: ' + created.ownerEmail,
-'Contraseña temporal: ' + payload.ownerPassword,
-'Plan: ' + (created.planCode || 'Sin plan'),
-'Vigente hasta: ' + (created.paidThrough || 'Por definir')
-].join('\n');
-['#companyDraftResult', '#copyCompanyDraft'].forEach(id => $(id).classList.remove('hidden'));
-if (statusEl) statusEl.textContent = '¡Rentadora registrada y activa en Neon!';
-showToast('Rentadora creada correctamente.');
-await refreshSaasData();
-} catch (err) {
-if (statusEl) statusEl.textContent = err.message || 'No se pudo crear la rentadora.';
-} finally {
-if (btn) btn.disabled = false;
-}
-}, true);
-}
+  function wireCompanyForm() {
+    if (wired) return;
+    const form = $('#companyDraftForm');
+    if (!form) return;
+    wired = true;
+
+    if (!form.elements.ownerPassword) {
+      const label = document.createElement('label');
+      label.className = 'field';
+      label.innerHTML = '<span>Contraseña inicial del propietario (mín. 8 caracteres)</span>' +
+        '<input type="password" name="ownerPassword" minlength="8" placeholder="Ej. Rental2026*" required>';
+      const submitBtn = form.querySelector('[type="submit"]');
+      if (submitBtn) {
+        submitBtn.textContent = 'Crear rentadora en Neon';
+        submitBtn.parentElement.insertBefore(label, submitBtn);
+      } else {
+        form.appendChild(label);
+      }
+    }
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const data = new FormData(form);
+      const statusEl = $('#companyDraftStatus');
+      const btn = form.querySelector('[type="submit"]');
+      const payload = {
+        companyName: String(data.get('companyName') || '').trim(),
+        country: String(data.get('country') || 'DO').trim().toUpperCase(),
+        ownerFullName: String(data.get('contactName') || '').trim(),
+        ownerEmail: String(data.get('contactEmail') || '').trim(),
+        ownerPassword: String(data.get('ownerPassword') || '').trim(),
+        planCode: String(data.get('planCode') || '').trim() || null,
+        paidThrough: String(data.get('paidThrough') || '').trim() || null
+      };
+
+      if (btn) btn.disabled = true;
+      if (statusEl) statusEl.textContent = 'Creando rentadora y credenciales en Neon…';
+      try {
+        const created = await apiPlatform('/companies', { method: 'POST', body: JSON.stringify(payload) });
+        $('#companyDraftText').value = [
+          'Rentadora creada en Rental',
+          'Rentadora: ' + created.name,
+          'País: ' + created.country,
+          'Propietario: ' + payload.ownerFullName,
+          'Correo de acceso: ' + created.ownerEmail,
+          'Contraseña temporal: ' + payload.ownerPassword,
+          'Plan: ' + (created.planCode || 'Sin plan'),
+          'Vigente hasta: ' + (created.paidThrough || 'Por definir')
+        ].join('\n');
+        ['#companyDraftResult', '#copyCompanyDraft'].forEach(id => $(id).classList.remove('hidden'));
+        if (statusEl) statusEl.textContent = '¡Rentadora registrada y activa en Neon!';
+        showToast('Rentadora creada correctamente.');
+        await refreshSaasData();
+      } catch (err) {
+        if (statusEl) statusEl.textContent = err.message || 'No se pudo crear la rentadora.';
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }, true);
+  }
+
 wireCompanyForm();
 setInterval(() => {
 if (window.__isPlatformAdmin && state.token && !$('#appScreen').classList.contains('hidden')) {
