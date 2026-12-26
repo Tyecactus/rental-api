@@ -1707,3 +1707,172 @@ async function initialize() {
 }
 applyPersonalTheme();
 initialize();
+// === CONEXIÓN PANEL EXCLUSIVO DUEÑO SAAS ===
+(function initSaasOwnerPanel() {
+  let wired = false;
+
+  async function apiPlatform(path, options = {}) {
+    const res = await fetch('/api/v1/platform' + path, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + state.token,
+        ...(options.headers || {})
+      }
+    });
+    const text = await res.text();
+    let data = null;
+    if (text) { try { data = JSON.parse(text); } catch { data = text; } }
+    if (!res.ok) throw new Error(data?.message || data?.detail || 'Error ' + res.status);
+    return data;
+  }
+
+  function renderGlobalOverview(overview) {
+    if (!overview) return;
+    const m = overview.metrics || {};
+    const companies = overview.companies || [];
+    const tickets = overview.tickets || [];
+
+    if ($('#platformCompanies')) $('#platformCompanies').textContent = m.totalCompanies ?? companies.length;
+    if ($('#platformActive')) $('#platformActive').textContent = companies.filter(c => c.subscriptionStatus === 'ACTIVE').length;
+    if ($('#platformRevenue')) $('#platformRevenue').textContent = money(m.totalBalance ?? m.subscriptionRevenue ?? 0, 'DOP');
+    if ($('#platformPending')) $('#platformPending').textContent = m.openTickets ?? 0;
+
+    if ($('#platformCount')) $('#platformCount').textContent = companies.length + ' rentadoras registradas';
+    if ($('#platformContent')) {
+      $('#platformContent').innerHTML = companies.length ? `
+        <table class="data-table">
+          <thead><tr><th>Rentadora</th><th>País</th><th>Propietario</th><th>Flota</th><th>Plan</th><th>Mensualidad</th><th>Estado</th><th>Vigente hasta</th></tr></thead>
+          <tbody>
+            ${companies.map(c => `
+              <tr>
+                <td><strong>${escapeHtml(c.name)}</strong></td>
+                <td>${escapeHtml(c.country || 'DO')}</td>
+                <td>${escapeHtml(c.ownerEmail || c.email || '—')}</td>
+                <td>${c.vehicleCount ?? 0}</td>
+                <td>${escapeHtml(c.planCode || 'Sin plan')}</td>
+                <td>${c.monthlyAmount ? money(c.monthlyAmount, 'DOP') : '—'}</td>
+                <td><span class="commercial-chip">${escapeHtml(c.subscriptionStatus || 'SIN PLAN')}</span></td>
+                <td>${escapeHtml(c.paidThrough || '—')}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>` : '<p class="form-hint table-empty">Aún no hay rentadoras registradas en la plataforma.</p>';
+    }
+
+    if ($('#platformChanges')) {
+      $('#platformChanges').innerHTML = tickets.length ? tickets.map(t => `
+        <article class="change-card">
+          <div class="change-heading"><strong>${escapeHtml(t.title)}</strong><span class="platform-status">${escapeHtml(t.status)}</span></div>
+          <p class="form-hint">${escapeHtml(t.companyName)} · ${escapeHtml(t.category)}</p>
+          <p>${escapeHtml(t.description)}</p>
+          ${t.quoteAmount != null ? `<p><strong>Cotización: ${money(t.quoteAmount, 'DOP')}</strong></p>` : ''}
+        </article>`).join('') : '<p class="form-hint">No hay tickets globales registrados.</p>';
+    }
+  }
+
+  async function refreshSaasData() {
+    if (!window.__isPlatformAdmin || !state.token) return;
+    try {
+      const [overview, commercial] = await Promise.all([
+        apiPlatform('/overview'),
+        apiPlatform('/commercial-requests')
+      ]);
+      renderGlobalOverview(overview);
+      if ($('#commercialPlans') && Array.isArray(commercial.plans)) {
+        $('#commercialPlans').innerHTML = commercial.plans.map(plan => `
+          <article class="commercial-plan">
+            <strong>${escapeHtml(plan.name)}</strong>
+            <div class="commercial-price">${money(plan.monthlyAmount, 'DOP')} <small>/ mes</small></div>
+            <p>Flota sugerida hasta ${escapeHtml(plan.suggestedVehicles)} vehículos</p>
+          </article>`).join('');
+      }
+      setCommercialRequestPresentation(commercial.records || [], {
+        plans: commercial.plans || [],
+        onUpdate: async (id, payload) => {
+          const updated = await apiPlatform('/commercial-requests/' + id, {
+            method: 'PUT',
+            body: JSON.stringify(payload)
+          });
+          await refreshSaasData();
+          return updated;
+        }
+      });
+    } catch (err) {
+      console.error('Error cargando datos globales:', err);
+    }
+  }
+
+  function wireCompanyForm() {
+    if (wired) return;
+    const form = $('#companyDraftForm');
+    if (!form) return;
+    wired = true;
+
+    if (!form.elements.ownerPassword) {
+      const label = document.createElement('label');
+      label.className = 'field';
+      label.innerHTML = '<span>Contraseña inicial del propietario (mín. 8 caracteres)</span><input type="password" name="ownerPassword" minlength="8" placeholder="Ej. Rental2026*" required>';
+      const submitBtn = form.querySelector('[type="submit"]');
+      if (submitBtn) {
+        submitBtn.textContent = 'Crear rentadora en Neon';
+        submitBtn.parentElement.insertBefore(label, submitBtn);
+      } else {
+        form.appendChild(label);
+      }
+    }
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const data = new FormData(form);
+      const statusEl = $('#companyDraftStatus');
+      const btn = form.querySelector('[type="submit"]');
+      const payload = {
+        companyName: String(data.get('companyName') || '').trim(),
+        country: String(data.get('country') || 'DO').trim().toUpperCase(),
+        ownerFullName: String(data.get('contactName') || '').trim(),
+        ownerEmail: String(data.get('contactEmail') || '').trim(),
+        ownerPassword: String(data.get('ownerPassword') || '').trim(),
+        planCode: String(data.get('planCode') || '').trim() || null,
+        paidThrough: String(data.get('paidThrough') || '').trim() || null
+      };
+
+      if (btn) btn.disabled = true;
+      if (statusEl) statusEl.textContent = 'Creando rentadora y credenciales en Neon…';
+      try {
+        const created = await apiPlatform('/companies', { method: 'POST', body: JSON.stringify(payload) });
+        $('#companyDraftText').value = [
+          'Rentadora creada en Rental',
+          'Rentadora: ' + created.name,
+          'País: ' + created.country,
+          'Propietario: ' + payload.ownerFullName,
+          'Correo de acceso: ' + created.ownerEmail,
+          'Contraseña temporal: ' + payload.ownerPassword,
+          'Plan: ' + (created.planCode || 'Sin plan'),
+          'Vigente hasta: ' + (created.paidThrough || 'Por definir')
+        ].join('\n');
+        ['#companyDraftResult', '#copyCompanyDraft'].forEach(id => $(id).classList.remove('hidden'));
+        if (statusEl) statusEl.textContent = '¡Rentadora registrada y activa en Neon!';
+        showToast('Rentadora creada correctamente.');
+        await refreshSaasData();
+      } catch (err) {
+        if (statusEl) statusEl.textContent = err.message || 'No se pudo crear la rentadora.';
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }, true);
+  }
+
+  wireCompanyForm();
+  setInterval(() => {
+    if (window.__isPlatformAdmin && state.token && !$('#appScreen').classList.contains('hidden')) {
+      wireCompanyForm();
+      if (!window.__saasLoadedOnce) {
+        window.__saasLoadedOnce = true;
+        refreshSaasData();
+      }
+    } else {
+      window.__saasLoadedOnce = false;
+    }
+  }, 600);
+})();
